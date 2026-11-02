@@ -2001,7 +2001,7 @@ private extension PurchasesOrchestrator {
                 return nil
             }
 
-            guard cached.cacheDate <= transaction.purchaseDate else {
+            guard cached.cacheDate.timeIntervalSinceReferenceDate <= transaction.purchaseDate.timeIntervalSinceReferenceDate else {
                 return nil
             }
 

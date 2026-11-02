@@ -131,7 +131,7 @@ extension AppleReceipt.InAppPurchase {
     var isActiveSubscription: Bool {
         guard self.isSubscription, let expiration = self.expiresDate else { return false }
 
-        return expiration >= Date()
+        return expiration.timeIntervalSinceReferenceDate >= Date().timeIntervalSinceReferenceDate
     }
 
     var isExpiredSubscription: Bool {
