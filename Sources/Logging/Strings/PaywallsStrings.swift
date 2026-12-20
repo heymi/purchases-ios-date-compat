@@ -18,10 +18,13 @@ import Foundation
 enum PaywallsStrings {
 
     case warming_up_eligibility_cache(products: Set<String>)
+    case joining_eligibility_cache_warmup
     case warming_up_images(imageURLs: Set<URL>)
     case warming_up_fonts(fontsURLS: Set<URL>)
     case warming_up_videos(videoURLs: Set<URLWithValidation>)
     case warming_up_workflow(screenCount: Int)
+    case warming_up_web_bundles(screenCount: Int)
+    case workflow_resolution_for_asset_prewarming_failed(workflowId: String, error: WorkflowResolutionError)
     case error_fetching_workflows_list(BackendError)
     case error_refreshing_workflow(workflowId: String, error: BackendError)
     case error_prefetching_image(URL, Error)
@@ -30,6 +33,8 @@ enum PaywallsStrings {
     case triggering_font_download(fontURL: URL)
     case error_creating_fonts_directory(Error)
     case error_installing_font(URL, Error)
+    case asset_download_retrying_next_source(failedURL: URL, nextURL: URL, Error)
+    case video_source_unavailable(url: URL, nextURL: URL, Error)
     case error_prefetching_font_invalid_url(name: String, invalidURLString: String)
 
     case caching_purchase_initiated_paywall
@@ -69,6 +74,11 @@ enum PaywallsStrings {
     case unrecognized_condition_type(String)
     case malformed_condition(String, Error)
 
+    // MARK: - Glass effect
+
+    case glass_effect_tint_not_solid
+    case invalid_glass_effect_tint(Error)
+
 }
 
 extension PaywallsStrings: LogMessage {
@@ -77,6 +87,9 @@ extension PaywallsStrings: LogMessage {
         switch self {
         case let .warming_up_eligibility_cache(products):
             return "Warming up intro eligibility cache for \(products.count) products"
+
+        case .joining_eligibility_cache_warmup:
+            return "Joining the in-flight intro eligibility cache warm-up"
 
         case let .warming_up_images(imageURLs):
             return "Warming up paywall images cache: \(imageURLs)"
@@ -101,6 +114,14 @@ extension PaywallsStrings: LogMessage {
 
         case let .error_installing_font(url, error):
             return "Error installing font with url: '\(url)': \((error as NSError).description)"
+
+        case let .asset_download_retrying_next_source(failedURL, nextURL, error):
+            return "Failed to download paywall asset from '\(failedURL.absoluteString)', " +
+            "retrying from '\(nextURL.absoluteString)': \((error as NSError).description)"
+
+        case let .video_source_unavailable(url, nextURL, error):
+            return "Paywall video source '\(url.absoluteString)' didn't answer, " +
+            "streaming from '\(nextURL.absoluteString)' instead: \((error as NSError).description)"
 
         case let .error_prefetching_font_invalid_url(name, invalidURLString):
             return "Error installing font \(name). Malformed url: \(invalidURLString)"
@@ -171,6 +192,12 @@ extension PaywallsStrings: LogMessage {
         case let .warming_up_workflow(screenCount):
             return "Warming up workflow caches for \(screenCount) screen(s)"
 
+        case let .warming_up_web_bundles(screenCount):
+            return "Publishing web bundle URLs for \(screenCount) screen(s)"
+
+        case let .workflow_resolution_for_asset_prewarming_failed(workflowId, error):
+            return "Unable to resolve workflow '\(workflowId)' for asset prewarming: \(error)"
+
         case let .error_fetching_workflows_list(error):
             return "Error fetching workflows list: \(error.localizedDescription)"
 
@@ -193,6 +220,12 @@ extension PaywallsStrings: LogMessage {
         case let .malformed_condition(conditionType, error):
             return "Paywall contains malformed condition of type '\(conditionType)': \(error). " +
             "Please update to the latest SDK version."
+
+        case .glass_effect_tint_not_solid:
+            return "Paywall glass effect tint is a gradient. Only solid colors are supported, so it is ignored."
+
+        case let .invalid_glass_effect_tint(error):
+            return "Paywall glass effect tint could not be decoded, so it is ignored: \(error)"
 
         }
     }

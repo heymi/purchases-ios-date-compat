@@ -31,7 +31,7 @@ public typealias ProductIdentifier = String
 
     /// All *subscription* product identifiers with expiration dates in the future.
     @objc public var activeSubscriptions: Set<ProductIdentifier> {
-        self.activeKeys(dates: self.expirationDatesByProductId)
+        self.activeKeys(dates: self.expirationDatesByProductId, stores: self.storesByProductId)
     }
 
     /// All product identifiers purchases by the user regardless of expiration.
@@ -156,19 +156,29 @@ public typealias ProductIdentifier = String
 
         let subscriptionsDescription = self.subscriptionsByProductIdentifier.mapValues { $0.description }
 
+        var parts = [
+            "originalApplicationVersion=\(self.originalApplicationVersion ?? "")",
+            "latestExpirationDate=\(String(describing: self.latestExpirationDate))",
+            "activeEntitlements=\(activeEntitlementsDescription)",
+            "activeSubscriptions=\(activeSubsDescription)",
+            "nonSubscriptions=\(self.nonSubscriptions)",
+            "subscriptions=\(subscriptionsDescription)",
+            "requestDate=\(String(describing: self.requestDate))",
+            "firstSeen=\(String(describing: self.firstSeen))",
+            "originalAppUserId=\(self.originalAppUserId)",
+            "entitlements=\(allEntitlementsDescription)",
+            "verification=\(verificationResult)"
+        ]
+        if let attributes = self.data.response.subscriber.subscriberAttributes {
+            let keyNames = attributes.attributes.map(\.key)
+            parts.append("attributes=\(keyNames)")
+        }
+
+        let contents = parts.map { "  " + $0 }.joined(separator: ",\n")
+
         return """
             <\(String(describing: CustomerInfo.self)):
-            originalApplicationVersion=\(self.originalApplicationVersion ?? ""),
-            latestExpirationDate=\(String(describing: self.latestExpirationDate)),
-            activeEntitlements=\(activeEntitlementsDescription),
-            activeSubscriptions=\(activeSubsDescription),
-            nonSubscriptions=\(self.nonSubscriptions),
-            subscriptions=\(subscriptionsDescription),
-            requestDate=\(String(describing: self.requestDate)),
-            firstSeen=\(String(describing: self.firstSeen)),
-            originalAppUserId=\(self.originalAppUserId),
-            entitlements=\(allEntitlementsDescription)
-            verification=\(verificationResult)
+            \(contents)
             >
             """
     }
@@ -191,13 +201,15 @@ public typealias ProductIdentifier = String
     convenience init(response: CustomerInfoResponse,
                      entitlementVerification: VerificationResult,
                      sandboxEnvironmentDetector: SandboxEnvironmentDetector,
-                     httpResponseOriginalSource: HTTPResponseOriginalSource?) {
+                     httpResponseOriginalSource: HTTPResponseOriginalSource?,
+                     unsyncedProductIdentifiers: Set<String>) {
         let originalSource = OriginalSource(entitlementVerification: entitlementVerification,
                                             httpResponseOriginalSource: httpResponseOriginalSource)
         self.init(data: .init(response: response,
                               entitlementVerification: entitlementVerification,
                               schemaVersion: Self.currentSchemaVersion,
-                              originalSource: originalSource ?? .main),
+                              originalSource: originalSource ?? .main,
+                              unsyncedProductIdentifiers: unsyncedProductIdentifiers),
                   sandboxEnvironmentDetector: sandboxEnvironmentDetector)
     }
 
@@ -226,7 +238,8 @@ public typealias ProductIdentifier = String
             response: response,
             entitlementVerification: entitlements.verification,
             schemaVersion: nil,
-            originalSource: .main
+            originalSource: .main,
+            unsyncedProductIdentifiers: []
         )
 
         self.init(
@@ -240,6 +253,7 @@ public typealias ProductIdentifier = String
             originalApplicationVersion: nil,
             managementURL: managementURL,
             expirationDatesByProductId: expirationDatesByProductId,
+            storesByProductId: [:],
             purchaseDatesByProductId: purchaseDatesByProductId,
             allPurchasedProductIdentifiers: allPurchasedProductIds,
             subscriptionsByProductIdentifier: [:]
@@ -252,6 +266,47 @@ public typealias ProductIdentifier = String
         self.init(data: customerInfo.data, sandboxEnvironmentDetector: sandboxEnvironmentDetector)
     }
 
+    fileprivate init(
+        data: Contents,
+        entitlements: EntitlementInfos,
+        nonSubscriptions: [NonSubscriptionTransaction],
+        requestDate: Date,
+        firstSeen: Date,
+        originalAppUserId: String,
+        originalPurchaseDate: Date?,
+        originalApplicationVersion: String?,
+        managementURL: URL?,
+        expirationDatesByProductId: [String: Date?],
+        storesByProductId: [String: Store],
+        purchaseDatesByProductId: [String: Date?],
+        allPurchasedProductIdentifiers: Set<String>,
+        subscriptionsByProductIdentifier: [String: SubscriptionInfo]
+    ) {
+        self.data = data
+        self.entitlements = entitlements
+        self.nonSubscriptions = nonSubscriptions
+        self.requestDate = requestDate
+        self.firstSeen = firstSeen
+        self.originalAppUserId = originalAppUserId
+        self.originalPurchaseDate = originalPurchaseDate
+        self.originalApplicationVersion = originalApplicationVersion
+        self.managementURL = managementURL
+        self.expirationDatesByProductId = expirationDatesByProductId
+        self.storesByProductId = storesByProductId
+        self.purchaseDatesByProductId = purchaseDatesByProductId
+        self.allPurchasedProductIdentifiers = allPurchasedProductIdentifiers
+        self.subscriptionsByProductIdentifier = subscriptionsByProductIdentifier
+    }
+
+    private let expirationDatesByProductId: [String: Date?]
+    private let storesByProductId: [String: Store]
+    private let purchaseDatesByProductId: [String: Date?]
+}
+
+// MARK: - Decoding
+
+extension CustomerInfo {
+
     // swiftlint:disable:next function_body_length
     fileprivate convenience init(
         data: Contents,
@@ -263,15 +318,64 @@ public typealias ProductIdentifier = String
         let nonSubscriptions = TransactionsFactory.nonSubscriptionTransactions(
             withSubscriptionsData: subscriber.nonSubscriptions
         )
-        let expirationDatesByProductId = Self.extractExpirationDates(subscriber)
-        let purchaseDatesByProductId = Self.extractPurchaseDates(subscriber)
+
+        struct Candidate {
+            let productID: String
+            let subscription: CustomerInfoResponse.Subscription
+        }
+
+        func preferredCandidate(_ lhs: Candidate, _ rhs: Candidate) -> Candidate {
+            // 1. Prefer no expiration date (lifetime), then the latest expiration date.
+            // 2. Then the most recent purchase date.
+            // 3. Final deterministic tiebreaker by original product ID in alphabetical order.
+            switch (lhs.subscription.expiresDate, rhs.subscription.expiresDate) {
+            case (.none, .some):
+                return lhs
+            case (.some, .none):
+                return rhs
+            case let (.some(lhsDate), .some(rhsDate)) where lhsDate != rhsDate:
+                return lhsDate > rhsDate ? lhs : rhs
+            default:
+                break
+            }
+
+            if lhs.subscription.purchaseDate != rhs.subscription.purchaseDate {
+                return lhs.subscription.purchaseDate > rhs.subscription.purchaseDate ? lhs : rhs
+            }
+
+            return lhs.productID <= rhs.productID ? lhs : rhs
+        }
+
+        // Products with a plan (e.g. Google Play base plans) are keyed as "productId:productPlanIdentifier",
+        // matching the Android SDK. "pro" (plan "monthly") and "pro:monthly" (no plan) collide, so keep one per key.
+        let candidatesByKey = Dictionary(
+            subscriber.subscriptions.map { productID, subscription in
+                let key = subscription.productPlanIdentifier.map { "\(productID):\($0)" } ?? productID
+                return (key, Candidate(productID: productID, subscription: subscription))
+            },
+            uniquingKeysWith: preferredCandidate
+        )
+        let subscriptionsByKey = candidatesByKey.mapValues(\.subscription)
+
+        // All values for a key come from the same subscription.
+        let expirationDatesByProductId = subscriptionsByKey.mapValues(\.expiresDate)
+        let storesByProductId = subscriptionsByKey.mapValues(\.store)
+
+        // When a subscription and a non-subscription share a key, the most recent purchase wins.
+        let purchaseDatesByProductId: [String: Date?] = subscriptionsByKey
+            .mapValues(\.purchaseDate)
+            .merging(subscriber.nonSubscriptions.compactMapValues { $0.last?.purchaseDate }) { $1.timeIntervalSinceReferenceDate >= $0.timeIntervalSinceReferenceDate ? $1 : $0 }
+            .mapValues { $0 }
 
         let allPurchasedProductIdentifiers = Set(expirationDatesByProductId.keys)
             .union(nonSubscriptions.map { $0.productIdentifier })
 
+        // Keyed by raw product ID, but only winners, so it can't contradict the values above.
         let subscriptionsByProductIdentifier =
-        Dictionary(uniqueKeysWithValues: subscriber.subscriptions.map { (key, subscriptionData) in
-            (key, SubscriptionInfo(
+        Dictionary(uniqueKeysWithValues: candidatesByKey.values.map { candidate -> (String, SubscriptionInfo) in
+            let key = candidate.productID
+            let subscriptionData = candidate.subscription
+            return (key, SubscriptionInfo(
                 productIdentifier: key,
                 purchaseDate: subscriptionData.purchaseDate,
                 originalPurchaseDate: subscriptionData.originalPurchaseDate,
@@ -287,6 +391,7 @@ public typealias ProductIdentifier = String
                 storeTransactionId: subscriptionData.storeTransactionId,
                 autoResumeDate: subscriptionData.autoResumeDate,
                 requestDate: response.requestDate,
+                dateProvider: data.dateProvider,
                 price: subscriptionData.price.map { ProductPaidPrice(currency: $0.currency, amount: $0.amount) },
                 managementURL: subscriptionData.managementUrl,
                 displayName: subscriptionData.displayName,
@@ -300,6 +405,7 @@ public typealias ProductIdentifier = String
                 entitlements: subscriber.entitlements,
                 purchases: subscriber.allPurchasesByProductId,
                 requestDate: response.requestDate,
+                dateProvider: data.dateProvider,
                 sandboxEnvironmentDetector: sandboxEnvironmentDetector,
                 verification: data.entitlementVerification
             ),
@@ -311,44 +417,13 @@ public typealias ProductIdentifier = String
             originalApplicationVersion: subscriber.originalApplicationVersion,
             managementURL: subscriber.managementUrl,
             expirationDatesByProductId: expirationDatesByProductId,
+            storesByProductId: storesByProductId,
             purchaseDatesByProductId: purchaseDatesByProductId,
             allPurchasedProductIdentifiers: allPurchasedProductIdentifiers,
             subscriptionsByProductIdentifier: subscriptionsByProductIdentifier
         )
     }
 
-    fileprivate init(
-        data: Contents,
-        entitlements: EntitlementInfos,
-        nonSubscriptions: [NonSubscriptionTransaction],
-        requestDate: Date,
-        firstSeen: Date,
-        originalAppUserId: String,
-        originalPurchaseDate: Date?,
-        originalApplicationVersion: String?,
-        managementURL: URL?,
-        expirationDatesByProductId: [String: Date?],
-        purchaseDatesByProductId: [String: Date?],
-        allPurchasedProductIdentifiers: Set<String>,
-        subscriptionsByProductIdentifier: [String: SubscriptionInfo]
-    ) {
-        self.data = data
-        self.entitlements = entitlements
-        self.nonSubscriptions = nonSubscriptions
-        self.requestDate = requestDate
-        self.firstSeen = firstSeen
-        self.originalAppUserId = originalAppUserId
-        self.originalPurchaseDate = originalPurchaseDate
-        self.originalApplicationVersion = originalApplicationVersion
-        self.managementURL = managementURL
-        self.expirationDatesByProductId = expirationDatesByProductId
-        self.purchaseDatesByProductId = purchaseDatesByProductId
-        self.allPurchasedProductIdentifiers = allPurchasedProductIdentifiers
-        self.subscriptionsByProductIdentifier = subscriptionsByProductIdentifier
-    }
-
-    private let expirationDatesByProductId: [String: Date?]
-    private let purchaseDatesByProductId: [String: Date?]
 }
 
 // MARK: - Internal
@@ -361,6 +436,25 @@ extension CustomerInfo {
 
     var schemaVersion: String? {
         return self.data.schemaVersion
+    }
+
+    var dateProvider: DateProvider {
+        return self.data.dateProvider
+    }
+
+    /// Returns a decoder whose decoded ``CustomerInfo`` determine active entitlements and subscriptions
+    /// with `dateProvider`.
+    static func decoder(dateProvider: DateProvider) -> JSONDecoder {
+        let decoder = JSONDecoder.makeDefault()
+        decoder.userInfo[Self.dateProviderUserInfoKey] = dateProvider
+        return decoder
+    }
+
+    /// Product identifiers of purchases the backend has not been told about yet.
+    /// Only non-empty for a ``CustomerInfo`` computed offline, since a backend response by definition
+    /// only contains purchases the backend knows about.
+    var unsyncedProductIdentifiers: Set<String> {
+        return self.data.unsyncedProductIdentifiers
     }
 
     var schemaVersionIsCompatible: Bool {
@@ -377,6 +471,12 @@ extension CustomerInfo {
         CustomerInfo.currentSchemaVersion
     ]
 
+    var allIdentitiesAreAnonymous: Bool {
+        guard let user = self.data.response.user else { return false }
+        if user.amr.isEmpty { return false }
+        // comparing the string directly allows for unknown-but-not-anonymous identity sources
+        return user.amr.allSatisfy { $0 == IdentitySource.anonymous.rawValue }
+    }
 }
 
 extension CustomerInfo {
@@ -469,6 +569,9 @@ extension CustomerInfo: Identifiable {
 
 private extension CustomerInfo {
 
+    // swiftlint:disable:next force_unwrapping
+    static let dateProviderUserInfoKey = CodingUserInfoKey(rawValue: "dateProvider")!
+
     /// The actual contents of a ``CustomerInfo``: the response with the associated version and other metadata.
     struct Contents {
 
@@ -477,15 +580,21 @@ private extension CustomerInfo {
         var schemaVersion: String?
         var originalSource: CustomerInfo.OriginalSource
         var loadedFromCache: Bool = false
+        /// In-memory only: offline `CustomerInfo` is never persisted, so this is intentionally not encoded.
+        var unsyncedProductIdentifiers: Set<String> = []
+        /// In-memory only: the clock to compute the active state with, kept so copies compute it the same way.
+        var dateProvider: DateProvider = .init()
 
         init(response: CustomerInfoResponse,
              entitlementVerification: VerificationResult,
              schemaVersion: String?,
-             originalSource: CustomerInfo.OriginalSource) {
+             originalSource: CustomerInfo.OriginalSource,
+             unsyncedProductIdentifiers: Set<String>) {
             self.response = response
             self.entitlementVerification = entitlementVerification
             self.schemaVersion = schemaVersion
             self.originalSource = originalSource
+            self.unsyncedProductIdentifiers = unsyncedProductIdentifiers
         }
 
     }
@@ -526,6 +635,9 @@ extension CustomerInfo.Contents: Codable {
         self.schemaVersion = try container.decodeIfPresent(String.self, forKey: .schemaVersion)
         self.originalSource = try container.decodeIfPresent(CustomerInfo.OriginalSource.self,
                                                             forKey: .originalSource) ?? .main
+        if let dateProvider = decoder.userInfo[CustomerInfo.dateProviderUserInfoKey] as? DateProvider {
+            self.dateProvider = dateProvider
+        }
     }
 
 }

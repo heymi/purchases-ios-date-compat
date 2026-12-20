@@ -20,6 +20,7 @@ internal struct SK2StoreProduct: StoreProductType {
         self._underlyingSK2Product = .init(sk2Product)
         self.compoundProductIdentifier = CompoundProductIdentifier(for: sk2Product)
         self.installmentsInfo = nil
+        self.multiSeatTieredPricing = MultiSeatTieredPricing(sk2Product: sk2Product, installmentsInfo: nil)
         #if compiler(>=6.3.2)
         self._pricingTerms = nil
         #endif
@@ -34,6 +35,7 @@ internal struct SK2StoreProduct: StoreProductType {
         self._underlyingSK2Product = .init(sk2Product)
         self.compoundProductIdentifier = compoundProductIdentifier
         self.installmentsInfo = installmentsInfo
+        self.multiSeatTieredPricing = MultiSeatTieredPricing(sk2Product: sk2Product, installmentsInfo: installmentsInfo)
         #if compiler(>=6.3.2)
         self._pricingTerms = Self.pricingTerms(for: sk2Product, installmentsInfo: installmentsInfo)
         #endif
@@ -51,6 +53,19 @@ internal struct SK2StoreProduct: StoreProductType {
     private let priceFormatterProvider: PriceFormatterProvider = .init()
 
     let installmentsInfo: InstallmentsInfo?
+
+    let multiSeatTieredPricing: MultiSeatTieredPricing?
+
+    var supportsMultiSeatPurchase: Bool {
+        #if compiler(>=6.4.4)
+        if #available(iOS 27.3, macOS 27.3, tvOS 27.3, watchOS 27.3, visionOS 27.3, *) {
+            return self.underlyingSK2Product.supportsMultiSeatPurchase
+        }
+        #endif
+
+        // Multiseat purchases are not supported with this version of the OS or Swift/Xcode
+        return false
+    }
 
     #if compiler(>=6.3.2)
     private let _pricingTerms: (any Sendable)?

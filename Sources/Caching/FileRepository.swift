@@ -24,8 +24,10 @@ import Foundation
     let networkService: SimpleNetworkServiceType
 
     private let store = KeyedDeferredValueStore<JobKey, OutputURL>()
+    private let streamingURLStore = KeyedDeferredValueStore<InputURL, URL>()
     private let fileManager: LargeItemCacheType
     private let cacheURL: URL?
+    private let assetURLResolver: @Sendable (URL) async -> [URL]
 
     /// Create a file repository
     /// - Parameters:
@@ -34,10 +36,12 @@ import Foundation
     init(
         networkService: SimpleNetworkServiceType = URLSession.shared,
         fileManager: LargeItemCacheType = FileManager.default,
-        basePath: String = FileRepository.defaultBasePath
+        basePath: String = FileRepository.defaultBasePath,
+        assetURLResolver: @escaping @Sendable (URL) async -> [URL] = { await Purchases.paywallAssetDownloadURLs($0) }
     ) {
         self.networkService = networkService
         self.fileManager = fileManager
+        self.assetURLResolver = assetURLResolver
 
         self.cacheURL = fileManager.createCacheDirectoryIfNeeded(
             basePath: basePath,
@@ -62,7 +66,7 @@ import Foundation
     /// - Parameter urls: An array of URL to fetch data from
     @_spi(Internal) public func prefetch(urls: [InputURL]) {
         for url in urls {
-            Task { [weak self] in
+            _ = Task { [weak self] in
                 try await self?.generateOrGetCachedFileURL(for: url, withChecksum: nil)
             }
         }
@@ -91,14 +95,44 @@ import Foundation
                     return cachedUrl
                 }
 
-                let bytes = try await self.getBytes(from: url)
-
-                try await self.saveCachedFile(url: cachedUrl, fromBytes: bytes, withChecksum: checksum)
+                try await self.downloadFile(from: url, to: cachedUrl, withChecksum: checksum)
                 return cachedUrl
             },
             forKey: JobKey(url, checksum)
         ).value
     }
+
+    /// Returns the URL to stream `url` from: the first configured CDN that answers, checked without
+    /// downloading the file. Returns `url` without any request when no other CDN is configured for it.
+    @_spi(Internal) public func streamingURL(for url: InputURL) async -> URL {
+        let candidates = await self.assetURLResolver(url)
+        guard candidates.count > 1 else { return candidates.first ?? url }
+        // Shared per video, so several views of it, or a view appearing again, don't each check every CDN.
+        // Only a CDN that answered is remembered: when the checks throw, the store forgets them and the last
+        // CDN is streamed without a check this time, since there's nothing left to fall back to.
+        return (try? await self.streamingURLStore.getOrPut(
+            Task { [self] in try await self.firstAvailableSource(candidates) },
+            forKey: url
+        ).value) ?? candidates[candidates.count - 1]
+    }
+
+    /// The first of `candidates`, except the last, that answers a one-byte request. Throws when none answers,
+    /// maybe because the device is offline, or when a check is cancelled, so neither result is remembered.
+    private func firstAvailableSource(_ candidates: [URL]) async throws -> URL {
+        for (candidate, next) in zip(candidates, candidates.dropFirst()) {
+            do {
+                try await self.networkService.checkAvailability(of: candidate,
+                                                                timeout: Self.streamingCheckTimeout)
+                return candidate
+            } catch {
+                if PaywallAssetFailover.isCancellation(error) { throw error }
+                Logger.warn(Strings.paywalls.video_source_unavailable(url: candidate, nextURL: next, error))
+            }
+        }
+        throw URLError(.cannotConnectToHost)
+    }
+
+    static let streamingCheckTimeout: TimeInterval = 3
 
     /// Get the cached file url (if it exists)
     /// - Parameters:
@@ -113,27 +147,57 @@ import Foundation
         return nil
     }
 
-    private func getBytes(from url: URL) async throws -> AsyncThrowingStream<UInt8, Swift.Error> {
+    private func downloadFile(from url: URL, to cachedURL: URL, withChecksum checksum: Checksum?) async throws {
+        let candidates = await self.assetURLResolver(url)
         do {
-            return try await networkService.bytes(from: url)
-        } catch {
-            let message = Strings.fileRepository.failedToFetchFileFromRemoteSource(url, error)
+            try await PaywallAssetFailover.performWithFailover(
+                original: url,
+                candidates: candidates,
+                isRetryable: { error in
+                    // A local write failure will not be repaired by downloading from another CDN.
+                    if case Error.failedToSaveCachedFile = error { return false }
+                    return true
+                },
+                attempt: { [self] downloadURL, timeout in
+                    try Task.checkCancellation()
+                    let downloadedFileURL = try await self.downloadFile(from: downloadURL, timeout: timeout)
+                    try self.saveCachedFile(downloadedFileURL, to: cachedURL, withChecksum: checksum)
+                }
+            )
+        } catch Error.failedToFetchFileFromRemoteSource(let message) {
+            // Logged here rather than per attempt, so a failure that a fallback CDN recovers stays a warning.
             Logger.error(message)
+            throw Error.failedToFetchFileFromRemoteSource(message)
+        }
+    }
+
+    private func downloadFile(from url: URL, timeout: TimeInterval?) async throws -> URL {
+        do {
+            return try await self.networkService.downloadFile(from: url, timeout: timeout)
+        } catch {
+            if PaywallAssetFailover.isCancellation(error) { throw error }
+            let message = Strings.fileRepository.failedToFetchFileFromRemoteSource(url, error)
             throw Error.failedToFetchFileFromRemoteSource(message.description)
         }
     }
 
     private func saveCachedFile(
-        url: URL,
-        fromBytes bytes: AsyncThrowingStream<UInt8, Swift.Error>,
+        _ downloadedFileURL: URL,
+        to cachedURL: URL,
         withChecksum checksum: Checksum?
-    ) async throws {
+    ) throws {
         do {
-            try await fileManager.saveData(bytes, to: url, checksum: checksum)
+            // This transfers ownership of the downloaded temporary file to the cache.
+            try fileManager.saveDownloadedFile(
+                fromTemporaryURL: downloadedFileURL,
+                to: cachedURL,
+                checksum: checksum
+            )
         } catch is Checksum.ChecksumValidationFailure {
             throw Error.checksumMismatch
         } catch {
-            let message = Strings.fileRepository.failedToSaveCachedFile(url, error)
+            if PaywallAssetFailover.isCancellation(error) { throw error }
+            let message = Strings.fileRepository.failedToSaveCachedFile(cachedURL, error)
             Logger.error(message)
             throw Error.failedToSaveCachedFile(message.description)
         }

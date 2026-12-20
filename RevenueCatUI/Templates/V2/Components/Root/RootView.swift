@@ -23,14 +23,11 @@ struct RootView: View {
     @Environment(\.safeAreaInsets)
     private var safeAreaInsets
 
-    @EnvironmentObject
-    private var packageContext: PackageContext
+    @Environment(\.paywallHeroLayout)
+    private var heroLayout
 
-    @Environment(\.componentInteractionLogger)
-    private var componentInteractionLogger
-
-    @Environment(\.workflowPackageContext)
-    private var workflowPackageContext
+    @Environment(\.userInterfaceIdiom)
+    private var userInterfaceIdiom
 
     @Environment(\.workflowRenderingContext)
     private var workflowRenderingContext
@@ -38,20 +35,23 @@ struct RootView: View {
     private let viewModel: RootViewModel
     private let onDismiss: () -> Void
     private let defaultPackage: Package?
+    private let hasNonSheetPackages: Bool
 
-    @State private var sheetViewModel: SheetViewModel?
-    @State private var packageSelectionSheetComponentName: String?
-    @State private var packageBeforeOpeningSheet: Package?
     @State private var overlaidHeaderHeight: CGFloat = 0
+    @State private var nativeHeaderCollapsed = false
+    @State private var visibleBodyHero = false
+    @State private var overlaidFooterHeight: CGFloat = 0
 
     internal init(
         viewModel: RootViewModel,
         onDismiss: @escaping () -> Void,
-        defaultPackage: Package?
+        defaultPackage: Package?,
+        hasNonSheetPackages: Bool = true
     ) {
         self.viewModel = viewModel
         self.onDismiss = onDismiss
         self.defaultPackage = defaultPackage
+        self.hasNonSheetPackages = hasNonSheetPackages
     }
 
     // enforce filling the height of the screen to ensure headers and footers
@@ -67,7 +67,111 @@ struct RootView: View {
         return false
     }
 
+    private var restoresBodyTopInset: Bool {
+        self.nativeHeaderCollapsed && self.viewModel.shouldOverlayHeader
+            && !(self.viewModel.firstItemIsFullWidthMedia && self.visibleBodyHero)
+    }
+
+    /// A sheet or window reports no bottom safe area, so the footer needs a minimum of its own.
+    static func stickyFooterBottomPadding(safeAreaBottom: CGFloat, idiom: UserInterfaceIdiom) -> CGFloat {
+        switch idiom {
+        case .pad, .mac, .vision:
+            return max(safeAreaBottom, Constants.minimumFooterBottomPadding)
+        case .phone, .watch, .unknown:
+            // Always full screen.
+            return safeAreaBottom
+        }
+    }
+
     var body: some View {
+        self.content
+        .environment(\.paywallRootStackIsZLayer, self.paywallRootStackIsZLayer)
+        .onPreferenceChange(NativePaywallCollapsedHeaderKey.self) { self.nativeHeaderCollapsed = $0 }
+        .modifier(RootPackageSelectionSheetModifier(
+            defaultPackage: self.defaultPackage,
+            hasNonSheetPackages: self.hasNonSheetPackages
+        ))
+        // The body owns this resolution; sheets and footers have independent layout roots.
+        .environment(\.paywallHeroLayout, nil)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let footer = self.viewModel.stickyFooterViewModel {
+            FooterLayoutReader(resolver: footer.layoutResolver) { layout in
+                self.content(footer: footer, layout: layout)
+            }
+        } else {
+            self.mainContent(bottomFooter: nil, bottomPadding: self.overlaidFooterHeight)
+        }
+    }
+
+    @ViewBuilder
+    private func content(
+        footer: StickyFooterComponentViewModel,
+        layout: PaywallComponent.StickyFooterComponent.Layout
+    ) -> some View {
+        switch layout {
+        case .normal:
+            self.mainContent(bottomFooter: footer, bottomPadding: self.overlaidFooterHeight)
+        case .splitLeading, .splitTrailing:
+            let footerColumn = self.splitFooter(footer)
+            let bodyColumn = self.mainContent(bottomFooter: nil, bottomPadding: self.safeAreaInsets.bottom)
+            if layout == .splitLeading {
+                self.splitColumns(leading: footerColumn, trailing: bodyColumn, footer: footer)
+            } else {
+                self.splitColumns(leading: bodyColumn, trailing: footerColumn, footer: footer)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func splitColumns(
+        leading: some View,
+        trailing: some View,
+        footer: StickyFooterComponentViewModel
+    ) -> some View {
+        // Xcode 27 and 27.1 both use Swift 6.4. Check for the newer SDK as well as the OS.
+        #if os(iOS) && canImport(SwiftUICore, _version: 8.0.85.29)
+        if #available(iOS 27.1, *) {
+            GeometryReader { geometry in
+                if let division = geometry.divisionWithRoomForBothPanes() {
+
+                    let splitsHorizontally = division.frame.height > division.frame.width
+                    && geometry.size.width > geometry.size.height
+
+                    if division.isActive || splitsHorizontally {
+                        // Attempt to ensure content aligns to the hinge.
+                        let leadingRatio = division.isActive ? nil : division.frame.midX / geometry.size.width
+                        ArrangementView {
+                            leading.splitArrangementLayoutRatio(idealHorizontal: leadingRatio)
+                        } secondary: {
+                            trailing
+                        }
+                        .arrangementViewStyle(.split)
+                    } else {
+                        self.mainContent(bottomFooter: footer, bottomPadding: self.overlaidFooterHeight)
+                    }
+                } else {
+                    self.flexibleSplitColumns(leading: leading, trailing: trailing)
+                }
+            }
+        } else {
+            self.flexibleSplitColumns(leading: leading, trailing: trailing)
+        }
+        #else
+        self.flexibleSplitColumns(leading: leading, trailing: trailing)
+        #endif
+    }
+
+    private func flexibleSplitColumns(leading: some View, trailing: some View) -> some View {
+        HStack(spacing: 0) {
+            leading.frame(minWidth: 0, maxWidth: .infinity)
+            trailing.frame(minWidth: 0, maxWidth: .infinity)
+        }
+    }
+
+    private func mainContent(bottomFooter: StickyFooterComponentViewModel?, bottomPadding: CGFloat) -> some View {
         VStack(alignment: .center, spacing: 0) {
             if let headerViewModel = viewModel.headerViewModel,
                !viewModel.shouldOverlayHeader {
@@ -85,9 +189,18 @@ struct RootView: View {
                 StackComponentView(
                     viewModel: viewModel.stackViewModel,
                     isScrollableByDefault: true,
-                    onDismiss: onDismiss
+                    onDismiss: onDismiss,
+                    additionalPadding: EdgeInsets(top: 0, leading: 0, bottom: bottomPadding, trailing: 0)
                 )
+                .environment(\.paywallHeroLayout, self.heroLayout)
                 .environment(\.overlaidHeaderHeight, overlaidHeaderHeight)
+                .environment(\.nativePaywallBodyHeroIdentifier, viewModel.bodyHeroMediaIdentifier)
+                .environment(\.paywallHeroMediaIdentifier, viewModel.bodyHeroMediaIdentifier)
+                .environment(\.nativePaywallBodySafeAreaRestored, self.restoresBodyTopInset)
+                .onPreferenceChange(NativePaywallVisibleBodyHeroKey.self) { self.visibleBodyHero = $0 }
+                // An authored hero can be hidden by a rule. Once its native-only header collapses,
+                // the body must reclaim the inset that the original overlay configuration removed.
+                .padding(.top, self.restoresBodyTopInset ? self.safeAreaInsets.top : 0)
 
                 if let headerViewModel = viewModel.headerViewModel,
                    viewModel.shouldOverlayHeader {
@@ -108,23 +221,127 @@ struct RootView: View {
             .onPreferenceChange(OverlaidHeaderHeightKey.self) { height in
                 overlaidHeaderHeight = height
             }
-
-            if let stickyFooterViewModel = viewModel.stickyFooterViewModel {
-                StackComponentView(
-                    viewModel: stickyFooterViewModel.stackViewModel,
-                    onDismiss: onDismiss,
-                    additionalPadding: EdgeInsets(
-                        top: 0,
-                        leading: 0,
-                        bottom: safeAreaInsets.bottom,
-                        trailing: 0
+            // Overlay the footer while reserving its measured height in the main content.
+            .overlay(alignment: .bottom) {
+                if let bottomFooter {
+                    StackComponentView(
+                        viewModel: bottomFooter.stackViewModel,
+                        isStickyFooter: true,
+                        onDismiss: onDismiss,
+                        additionalPadding: EdgeInsets(
+                            top: 0,
+                            leading: 0,
+                            bottom: Self.stickyFooterBottomPadding(
+                                safeAreaBottom: safeAreaInsets.bottom,
+                                idiom: self.userInterfaceIdiom
+                            ),
+                            trailing: 0
+                        )
                     )
-                )
-                .fixedSize(horizontal: false, vertical: true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onSizeChange { overlaidFooterHeight = $0.height }
+                }
             }
         }
-        .environment(\.paywallRootStackIsZLayer, self.paywallRootStackIsZLayer)
+    }
+
+    private func splitFooter(_ footer: StickyFooterComponentViewModel) -> some View {
+        StackComponentView(
+            viewModel: footer.stackViewModel,
+            isStickyFooter: true,
+            isSplitFooter: true,
+            onDismiss: onDismiss,
+            additionalPadding: EdgeInsets(
+                top: self.viewModel.ignoresTopSafeArea(heroLayout: self.heroLayout) ? self.safeAreaInsets.top : 0,
+                leading: 0,
+                bottom: Self.stickyFooterBottomPadding(
+                    safeAreaBottom: safeAreaInsets.bottom, idiom: userInterfaceIdiom
+                ),
+                trailing: 0
+            )
+        )
+        .frame(maxHeight: .infinity)
+    }
+
+    /// Keeps the sheet selection when no package is rendered outside the sheet. Otherwise restores
+    /// the selection from before the sheet opened, falling back to the page default.
+    static func restoredPackageAfterSheetDismissal(
+        packageBeforeOpeningSheet: Package?,
+        defaultPackage: Package?,
+        sheetSelectedPackage: Package?,
+        hasNonSheetPackages: Bool
+    ) -> Package? {
+        guard hasNonSheetPackages else { return sheetSelectedPackage }
+        return packageBeforeOpeningSheet ?? defaultPackage
+    }
+
+}
+
+#if os(iOS) && canImport(SwiftUICore, _version: 8.0.85.29)
+@available(iOS 27.1, *)
+private extension GeometryProxy {
+
+    /// The inactive region locates the crease when flat. An edge division can hide a pane.
+    func divisionWithRoomForBothPanes() -> ReservedRegion? {
+        return self.reservedRegions(kind: .division, options: .includeInactive).first { region in
+            let frame = region.frame
+            if frame.height > frame.width {
+                return frame.minX > 0 && frame.maxX < self.size.width
+            }
+            return frame.minY > 0 && frame.maxY < self.size.height
+        }
+    }
+
+}
+#endif
+
+/// Owns the sheet selection lifetime independently of the page's layout and tab renderings.
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+struct RootPackageSelectionSheetModifier: ViewModifier {
+
+    @Environment(\.safeAreaInsets) private var safeAreaInsets
+    @EnvironmentObject
+    private var packageContext: PackageContext
+
+    @Environment(\.componentInteractionLogger)
+    private var componentInteractionLogger
+
+    @Environment(\.screenCondition) private var screenCondition
+    @Environment(\.customPaywallVariables) private var customVariables
+    @Environment(\.paywallWindowSize) private var paywallWindowSize
+    @Environment(\.sessionPurchaseResult) private var sessionPurchaseResult
+    @EnvironmentObject private var introOfferEligibilityContext: IntroOfferEligibilityContext
+    @EnvironmentObject private var paywallPromoOfferCache: PaywallPromoOfferCache
+
+    @State private var sheetPackageContext: PackageContext?
+    @State private var variableContextBeforeOpeningSheet: PackageContext.VariableContext?
+    @State private var sheetViewModel: SheetViewModel?
+    @State private var packageSelectionSheetComponentName: String?
+    @State private var packageBeforeOpeningSheet: Package?
+    let defaultPackage: Package?
+    let hasNonSheetPackages: Bool
+
+    func body(content: Content) -> some View {
+        content
         .environment(\.openSheet, { sheet in
+            if self.sheetViewModel == nil {
+                self.packageBeforeOpeningSheet = self.packageContext.package
+                self.variableContextBeforeOpeningSheet = self.packageContext.variableContext
+            }
+            let validator = sheet.packageValidator
+            let selectionContext = PackageSelectionContext(
+                condition: self.screenCondition,
+                customVariables: self.customVariables,
+                windowSize: self.paywallWindowSize,
+                isEligibleForIntroOffer: { self.introOfferEligibilityContext.isEligible(package: $0) },
+                isEligibleForPromoOffer: { self.paywallPromoOfferCache.isMostLikelyEligible(for: $0) }
+            )
+            self.sheetPackageContext = self.packageContext.activateSheet(
+                sheetID: sheet.sheet.id,
+                validator: validator,
+                selectionContext: selectionContext,
+                preserveCurrentSelection: !self.hasNonSheetPackages
+            )
             self.sheetViewModel = sheet
         })
         .bottomSheet(
@@ -135,25 +352,41 @@ struct RootView: View {
                 _ = self.componentInteractionLogger(
                     .paywallPackageSelectionSheetOpen(
                         sheetComponentName: sheetViewModel.sheet.name,
-                        rootSelectedPackage: self.packageContext.package
+                        rootSelectedPackage: self.packageBeforeOpeningSheet
                     )
                 )
-            }
+            },
+            packageContext: self.sheetPackageContext
         )
+        .onChangeOf(self.sessionPurchaseResult) { result in
+            // A purchase made from inside the sheet only requests a dismissal of the whole paywall, which does
+            // nothing when the paywall is embedded, so close the sheet here. Every purchase changes the result,
+            // so this also covers purchases after the first.
+            guard case .purchased = result else { return }
+            self.sheetViewModel = nil
+        }
         .onChangeOf(sheetViewModel) { newValue in
             if let newValue {
                 self.packageSelectionSheetComponentName = newValue.sheet.name
-                if self.workflowPackageContext != nil {
-                    self.packageBeforeOpeningSheet = self.packageContext.package
-                }
             } else {
                 // Reset package selection when sheet is dismissed; snapshot sheet name before clear for analytics.
-                let selectionInSheetContext = self.packageContext.package
-                self.packageContext.package = Self.restoredPackageAfterSheetDismissal(
-                    workflowPackageContext: self.workflowPackageContext,
+                let selectionInSheetContext = self.sheetPackageContext?.package
+                let restoredPackage = RootView.restoredPackageAfterSheetDismissal(
                     packageBeforeOpeningSheet: self.packageBeforeOpeningSheet,
-                    defaultPackage: self.defaultPackage
+                    defaultPackage: self.defaultPackage,
+                    sheetSelectedPackage: selectionInSheetContext,
+                    hasNonSheetPackages: self.hasNonSheetPackages
                 )
+                self.packageContext.update(
+                    package: restoredPackage,
+                    variableContext: self.hasNonSheetPackages
+                        ? self.variableContextBeforeOpeningSheet ?? self.packageContext.variableContext
+                        : self.sheetPackageContext?.variableContext ?? self.packageContext.variableContext,
+                    isReconcile: true
+                )
+                self.packageContext.dismissSheet(retainingSelection: !self.hasNonSheetPackages)
+                self.sheetPackageContext = nil
+                self.variableContextBeforeOpeningSheet = nil
                 self.packageBeforeOpeningSheet = nil
                 let resultingRootPackage = self.packageContext.package
                 let sheetName = self.packageSelectionSheetComponentName
@@ -167,22 +400,6 @@ struct RootView: View {
                 )
             }
         }
-    }
-
-    /// Returns the package that should be selected after a selection sheet is dismissed.
-    ///
-    /// In a workflow context the view snapshots the pre-sheet selection on open; this restores
-    /// that snapshot so navigating into and out of the sheet is a no-op for the workflow step.
-    /// Outside a workflow the sheet always resets to the step default.
-    static func restoredPackageAfterSheetDismissal(
-        workflowPackageContext: WorkflowPackageContext?,
-        packageBeforeOpeningSheet: Package?,
-        defaultPackage: Package?
-    ) -> Package? {
-        if workflowPackageContext != nil {
-            return packageBeforeOpeningSheet ?? defaultPackage
-        }
-        return defaultPackage
     }
 
 }
@@ -201,7 +418,41 @@ private struct OverlaidHeaderHeightEnvironmentKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
 
+struct NativePaywallVisibleBodyHeroKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct NativePaywallBodyHeroIdentifierKey: EnvironmentKey {
+    static let defaultValue: ObjectIdentifier? = nil
+}
+
+private struct PaywallHeroMediaIdentifierKey: EnvironmentKey {
+    static let defaultValue: ObjectIdentifier? = nil
+}
+
+private struct NativePaywallBodySafeAreaRestoredKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    /// The hero media that bleeds into the top safe area. ZStacks whose first child leads to it push their
+    /// other children, the overlays, below the safe area.
+    var paywallHeroMediaIdentifier: ObjectIdentifier? {
+        get { self[PaywallHeroMediaIdentifierKey.self] }
+        set { self[PaywallHeroMediaIdentifierKey.self] = newValue }
+    }
+
+    var nativePaywallBodySafeAreaRestored: Bool {
+        get { self[NativePaywallBodySafeAreaRestoredKey.self] }
+        set { self[NativePaywallBodySafeAreaRestoredKey.self] = newValue }
+    }
+
+    var nativePaywallBodyHeroIdentifier: ObjectIdentifier? {
+        get { self[NativePaywallBodyHeroIdentifierKey.self] }
+        set { self[NativePaywallBodyHeroIdentifierKey.self] = newValue }
+    }
+
     var overlaidHeaderHeight: CGFloat {
         get { self[OverlaidHeaderHeightEnvironmentKey.self] }
         set { self[OverlaidHeaderHeightEnvironmentKey.self] = newValue }
@@ -297,7 +548,7 @@ private enum RootViewPreviewData {
                     ))
                 ],
                 dimension: .vertical(.center, .start),
-                size: .init(width: .fill, height: .fit),
+                size: .init(width: .fill, height: .fit(nil)),
                 spacing: 12,
                 backgroundColor: .init(light: .hex("#FFFFFF")),
                 padding: .init(top: 28, bottom: 28, leading: 24, trailing: 24),
@@ -413,7 +664,7 @@ private enum RootViewPreviewData {
             ))
         ],
         dimension: .vertical(.center, .start),
-        size: .init(width: .fill, height: .fit),
+        size: .init(width: .fill, height: .fit(nil)),
         spacing: 0
     )
 

@@ -304,37 +304,18 @@ typedef unsigned int swift_uint4  __attribute__((__ext_vector_type__(4)));
 
 #if defined(__OBJC__)
 
-@class NSString;
-@class RCMediatorName;
-@class RCAdFormat;
 /// Data for ad displayed events.
-SWIFT_CLASS_NAMED("AdDisplayed")
-@interface RCAdDisplayed : NSObject
-@property (nonatomic, readonly, copy) NSString * _Nullable networkName;
-@property (nonatomic, readonly, strong) RCMediatorName * _Nonnull mediatorName;
-@property (nonatomic, readonly, strong) RCAdFormat * _Nonnull adFormat;
-@property (nonatomic, readonly, copy) NSString * _Nullable placement;
-@property (nonatomic, readonly, copy) NSString * _Nonnull adUnitId;
-@property (nonatomic, readonly, copy) NSString * _Nonnull impressionId;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat placement:(NSString * _Nullable)placement adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId OBJC_DESIGNATED_INITIALIZER;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId;
+SWIFT_CLASS("_TtC10RevenueCat11AdDisplayed")
+@interface AdDisplayed : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
-@class NSNumber;
 /// Data for ad failed to load events.
-SWIFT_CLASS_NAMED("AdFailedToLoad")
-@interface RCAdFailedToLoad : NSObject
-@property (nonatomic, readonly, strong) RCMediatorName * _Nonnull mediatorName;
-@property (nonatomic, readonly, strong) RCAdFormat * _Nonnull adFormat;
-@property (nonatomic, readonly, copy) NSString * _Nullable placement;
-@property (nonatomic, readonly, copy) NSString * _Nonnull adUnitId;
-@property (nonatomic, readonly, strong) NSNumber * _Nullable mediatorErrorCode;
-- (nonnull instancetype)initWithMediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat placement:(NSString * _Nullable)placement adUnitId:(NSString * _Nonnull)adUnitId mediatorErrorCode:(NSNumber * _Nullable)mediatorErrorCode OBJC_DESIGNATED_INITIALIZER;
-- (nonnull instancetype)initWithMediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat adUnitId:(NSString * _Nonnull)adUnitId mediatorErrorCode:(NSNumber * _Nullable)mediatorErrorCode;
+SWIFT_CLASS("_TtC10RevenueCat14AdFailedToLoad")
+@interface AdFailedToLoad : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
@@ -344,33 +325,8 @@ SWIFT_CLASS_NAMED("AdFailedToLoad")
 /// Type representing an ad format type.
 /// Use the predefined static properties for common ad formats, or create custom values
 /// for other ad format types.
-SWIFT_CLASS_NAMED("AdFormat")
-@interface RCAdFormat : NSObject
-/// The raw string value of the ad format
-@property (nonatomic, readonly, copy) NSString * _Nonnull rawValue;
-/// Creates an ad format with the specified raw value
-- (nonnull instancetype)initWithRawValue:(NSString * _Nonnull)rawValue OBJC_DESIGNATED_INITIALIZER;
-/// Ad format type not in our predefined list
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat * _Nonnull other;)
-+ (RCAdFormat * _Nonnull)other SWIFT_WARN_UNUSED_RESULT;
-/// Standard banner ad format
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat * _Nonnull banner;)
-+ (RCAdFormat * _Nonnull)banner SWIFT_WARN_UNUSED_RESULT;
-/// Full-screen interstitial ad format
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat * _Nonnull interstitial;)
-+ (RCAdFormat * _Nonnull)interstitial SWIFT_WARN_UNUSED_RESULT;
-/// Rewarded video ad format
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat * _Nonnull rewarded;)
-+ (RCAdFormat * _Nonnull)rewarded SWIFT_WARN_UNUSED_RESULT;
-/// Rewarded interstitial ad format
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat * _Nonnull rewardedInterstitial;)
-+ (RCAdFormat * _Nonnull)rewardedInterstitial SWIFT_WARN_UNUSED_RESULT;
-/// Native ad format that matches app design
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat * _Nonnull native;)
-+ (RCAdFormat * _Nonnull)native SWIFT_WARN_UNUSED_RESULT;
-/// App open ad format displayed at app launch
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat * _Nonnull appOpen;)
-+ (RCAdFormat * _Nonnull)appOpen SWIFT_WARN_UNUSED_RESULT;
+SWIFT_CLASS("_TtC10RevenueCat8AdFormat")
+@interface AdFormat : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
@@ -378,16 +334,8 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdFormat *
 @end
 
 /// Data for ad loaded events.
-SWIFT_CLASS_NAMED("AdLoaded")
-@interface RCAdLoaded : NSObject
-@property (nonatomic, readonly, copy) NSString * _Nullable networkName;
-@property (nonatomic, readonly, strong) RCMediatorName * _Nonnull mediatorName;
-@property (nonatomic, readonly, strong) RCAdFormat * _Nonnull adFormat;
-@property (nonatomic, readonly, copy) NSString * _Nullable placement;
-@property (nonatomic, readonly, copy) NSString * _Nonnull adUnitId;
-@property (nonatomic, readonly, copy) NSString * _Nonnull impressionId;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat placement:(NSString * _Nullable)placement adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId OBJC_DESIGNATED_INITIALIZER;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId;
+SWIFT_CLASS("_TtC10RevenueCat8AdLoaded")
+@interface AdLoaded : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
@@ -395,65 +343,44 @@ SWIFT_CLASS_NAMED("AdLoaded")
 @end
 
 /// Data for ad opened/clicked events.
-SWIFT_CLASS_NAMED("AdOpened")
-@interface RCAdOpened : NSObject
-@property (nonatomic, readonly, copy) NSString * _Nullable networkName;
-@property (nonatomic, readonly, strong) RCMediatorName * _Nonnull mediatorName;
-@property (nonatomic, readonly, strong) RCAdFormat * _Nonnull adFormat;
-@property (nonatomic, readonly, copy) NSString * _Nullable placement;
-@property (nonatomic, readonly, copy) NSString * _Nonnull adUnitId;
-@property (nonatomic, readonly, copy) NSString * _Nonnull impressionId;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat placement:(NSString * _Nullable)placement adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId OBJC_DESIGNATED_INITIALIZER;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId;
+SWIFT_CLASS("_TtC10RevenueCat8AdOpened")
+@interface AdOpened : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
-@class RCAdRevenuePrecision;
 /// Data for ad revenue events.
-SWIFT_CLASS_NAMED("AdRevenue")
-@interface RCAdRevenue : NSObject
-@property (nonatomic, readonly, copy) NSString * _Nullable networkName;
-@property (nonatomic, readonly, strong) RCMediatorName * _Nonnull mediatorName;
-@property (nonatomic, readonly, strong) RCAdFormat * _Nonnull adFormat;
-@property (nonatomic, readonly, copy) NSString * _Nullable placement;
-@property (nonatomic, readonly, copy) NSString * _Nonnull adUnitId;
-@property (nonatomic, readonly, copy) NSString * _Nonnull impressionId;
-@property (nonatomic, readonly) NSInteger revenueMicros;
-@property (nonatomic, readonly, copy) NSString * _Nonnull currency;
-@property (nonatomic, readonly, strong) RCAdRevenuePrecision * _Nonnull precision;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat placement:(NSString * _Nullable)placement adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId revenueMicros:(NSInteger)revenueMicros currency:(NSString * _Nonnull)currency precision:(RCAdRevenuePrecision * _Nonnull)precision OBJC_DESIGNATED_INITIALIZER;
-- (nonnull instancetype)initWithNetworkName:(NSString * _Nullable)networkName mediatorName:(RCMediatorName * _Nonnull)mediatorName adFormat:(RCAdFormat * _Nonnull)adFormat adUnitId:(NSString * _Nonnull)adUnitId impressionId:(NSString * _Nonnull)impressionId revenueMicros:(NSInteger)revenueMicros currency:(NSString * _Nonnull)currency precision:(RCAdRevenuePrecision * _Nonnull)precision;
+SWIFT_CLASS("_TtC10RevenueCat9AdRevenue")
+@interface AdRevenue : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
-@interface RCAdRevenue (SWIFT_EXTENSION(RevenueCat))
+@interface AdRevenue (SWIFT_EXTENSION(RevenueCat))
 @end
 
-/// Type representing the level of accuracy for reported revenue values.
-SWIFT_CLASS_NAMED("Precision")
-@interface RCAdRevenuePrecision : NSObject
-/// The raw string value of the precision type
-@property (nonatomic, readonly, copy) NSString * _Nonnull rawValue;
-/// Creates a precision value with the specified raw value
-- (nonnull instancetype)initWithRawValue:(NSString * _Nonnull)rawValue OBJC_DESIGNATED_INITIALIZER;
-/// Revenue value is exact and confirmed
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdRevenuePrecision * _Nonnull exact;)
-+ (RCAdRevenuePrecision * _Nonnull)exact SWIFT_WARN_UNUSED_RESULT;
-/// Revenue value is defined by the publisher
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdRevenuePrecision * _Nonnull publisherDefined;)
-+ (RCAdRevenuePrecision * _Nonnull)publisherDefined SWIFT_WARN_UNUSED_RESULT;
-/// Revenue value is an estimate
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdRevenuePrecision * _Nonnull estimated;)
-+ (RCAdRevenuePrecision * _Nonnull)estimated SWIFT_WARN_UNUSED_RESULT;
-/// Revenue value accuracy cannot be determined
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdRevenuePrecision * _Nonnull unknown;)
-+ (RCAdRevenuePrecision * _Nonnull)unknown SWIFT_WARN_UNUSED_RESULT;
+/// Data for rewarded ad prompt accepted events.
+/// Report this event when the user accepts a rewarded ad prompt,
+/// for example by tapping a “Watch an ad to earn coins” button. This event is rewarded-only and manual-only:
+/// adapters never emit it, because only the app knows when the prompt is accepted.
+SWIFT_CLASS("_TtC10RevenueCat22AdRewardPromptAccepted")
+@interface AdRewardPromptAccepted : NSObject
+- (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
+@property (nonatomic, readonly) NSUInteger hash;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+/// Data for rewarded ad prompt shown events.
+/// Report this event when the app prompts the user to watch a rewarded ad,
+/// for example a “Watch an ad to earn coins” button. This event is rewarded-only and manual-only:
+/// adapters never emit it, because only the app knows when the prompt is presented.
+SWIFT_CLASS("_TtC10RevenueCat19AdRewardPromptShown")
+@interface AdRewardPromptShown : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
@@ -492,90 +419,8 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCAdRevenueP
 /// ))
 ///
 /// \endcode
-SWIFT_CLASS_NAMED("AdTracker") SWIFT_AVAILABILITY(watchos,introduced=8.0) SWIFT_AVAILABILITY(macos,introduced=12.0) SWIFT_AVAILABILITY(tvos,introduced=15.0) SWIFT_AVAILABILITY(ios,introduced=15.0)
-@interface RCAdTracker : NSObject
-/// Tracks when an ad fails to load.
-/// Call this method from your ad SDK’s failure callback to report load failures to RevenueCat.
-/// Include the optional <code>mediatorErrorCode</code> if provided by the mediation SDK to aid debugging.
-/// <h2>Example:</h2>
-/// \code
-/// Purchases.shared.adTracker.trackAdFailedToLoad(.init(
-///     mediatorName: .appLovin,
-///     adFormat: .banner,
-///     placement: "home_screen",
-///     adUnitId: "ca-app-pub-123",
-///     mediatorErrorCode: 3
-/// ))
-///
-/// \endcode\param data The failed to load ad event data, including optional <code>mediatorErrorCode</code>
-///
-- (void)trackAdFailedToLoad:(RCAdFailedToLoad * _Nonnull)data;
-/// Tracks when an ad successfully loads.
-/// Call this method from your ad SDK’s load callback to report successful ad loads to RevenueCat.
-/// Tracking load events helps correlate mediation performance with revenue and impressions.
-/// <h2>Example:</h2>
-/// \code
-/// Purchases.shared.adTracker.trackAdLoaded(.init(
-///     networkName: "AdMob",
-///     mediatorName: .appLovin,
-///     placement: "home_screen",
-///     adUnitId: "ca-app-pub-123",
-///     impressionId: "impression-456"
-/// ))
-///
-/// \endcode\param data The loaded ad event data
-///
-- (void)trackAdLoaded:(RCAdLoaded * _Nonnull)data;
-/// Tracks when an ad impression is displayed.
-/// Call this method from your ad SDK’s impression callback to report ad displays to RevenueCat.
-/// This enables RevenueCat to track ad impressions alongside your subscription revenue.
-/// <h2>Example:</h2>
-/// \code
-/// Purchases.shared.adTracker.trackAdDisplayed(.init(
-///     networkName: "AdMob",
-///     mediatorName: .appLovin,
-///     placement: "home_screen",
-///     adUnitId: "ca-app-pub-123",
-///     impressionId: "impression-456"
-/// ))
-///
-/// \endcode\param data The displayed ad event data
-///
-- (void)trackAdDisplayed:(RCAdDisplayed * _Nonnull)data;
-/// Tracks when an ad is opened or clicked.
-/// Call this method from your ad SDK’s click callback to report ad interactions to RevenueCat.
-/// <h2>Example:</h2>
-/// \code
-/// Purchases.shared.adTracker.trackAdOpened(.init(
-///     networkName: "AdMob",
-///     mediatorName: .appLovin,
-///     placement: "home_screen",
-///     adUnitId: "ca-app-pub-123",
-///     impressionId: "impression-456"
-/// ))
-///
-/// \endcode\param data The opened/clicked ad event data
-///
-- (void)trackAdOpened:(RCAdOpened * _Nonnull)data;
-/// Tracks ad revenue from an impression.
-/// Call this method from your ad SDK’s revenue callback to report ad revenue to RevenueCat.
-/// This enables comprehensive LTV tracking across subscriptions and ad monetization.
-/// <h2>Example:</h2>
-/// \code
-/// Purchases.shared.adTracker.trackAdRevenue(.init(
-///     networkName: "AdMob",
-///     mediatorName: .appLovin,
-///     placement: "home_screen",
-///     adUnitId: "ca-app-pub-123",
-///     impressionId: "impression-456",
-///     revenueMicros: 1500000,  // $1.50
-///     currency: "USD",
-///     precision: .exact
-/// ))
-///
-/// \endcode\param data The ad revenue data including amount, currency, and precision
-///
-- (void)trackAdRevenue:(RCAdRevenue * _Nonnull)data;
+SWIFT_CLASS("_TtC10RevenueCat9AdTracker") SWIFT_AVAILABILITY(watchos,introduced=8.0) SWIFT_AVAILABILITY(macos,introduced=12.0) SWIFT_AVAILABILITY(tvos,introduced=15.0) SWIFT_AVAILABILITY(ios,introduced=15.0)
+@interface AdTracker : NSObject
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
@@ -597,10 +442,17 @@ SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWI
 - (void)enableAdServicesAttributionTokenCollection;
 @end
 
+@class RCCustomerAttribute;
+@class NSString;
 @class NSData;
 @class RCOfferings;
 @class NSError;
 @interface RCAttribution (SWIFT_EXTENSION(RevenueCat))
+/// Retrieve all subscriber attributes for the current user.
+/// Typically, this only returns attributes that have been modified locally on the device.
+/// If the current has been authenticated using IAM, then this returns all readable attributes
+/// specified on the user’s customer profile.
+@property (nonatomic, readonly, copy) NSArray<RCCustomerAttribute *> * _Nonnull attributesForCurrentUser;
 /// Automatically collect subscriber attributes associated with the device identifiers
 /// <ul>
 ///   <li>
@@ -613,6 +465,7 @@ SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWI
 ///     <code>$ip</code>
 ///   </li>
 /// </ul>
+/// This collects them regardless of the configured <code>DeviceIdentifierCollectionMode</code>.
 - (void)collectDeviceIdentifiers;
 /// Subscriber attributes are useful for storing additional, structured information on a user.
 /// Since attributes are writable using a public key they should not be used for
@@ -801,6 +654,17 @@ SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWI
 /// \param solarEngineVisitorId Empty String or <code>nil</code> will delete the subscriber attribute.
 ///
 - (void)setSolarEngineVisitorId:(NSString * _Nullable)solarEngineVisitorId;
+/// Subscriber attribute associated with the Singular Device ID (SDID) for the user.
+/// Required for the RevenueCat Singular integration when using Singular’s Event Endpoint V2.
+/// <h4>Related Articles</h4>
+/// <ul>
+///   <li>
+///     <a href="https://docs.revenuecat.com/docs/singular">Singular RevenueCat Integration</a>
+///   </li>
+/// </ul>
+/// \param singularDeviceID Empty String or <code>nil</code> will delete the subscriber attribute.
+///
+- (void)setSingularDeviceID:(NSString * _Nullable)singularDeviceID;
 /// Subscriber attribute associated with the Mixpanel Distinct ID for the user.
 /// Optional for the RevenueCat Mixpanel integration.
 /// <h4>Related Articles</h4>
@@ -989,6 +853,76 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCAttributionNetwork, "AttributionNetwork", 
   RCAttributionNetworkAdServices = 7,
 };
 
+@protocol RCPurchasesAuthenticationDelegate;
+@class RCCustomerInfo;
+@class RCIdentity;
+/// A namespace for providing authentication-related functionality to the <code>Purchases</code> instance
+SWIFT_CLASS_NAMED("Authentication")
+@interface RCPurchasesAuthentication : NSObject
+/// The delegate responsible for responding to any authentication errors that occur
+/// during operations that do not explicitly report their own errors.
+/// For example, if an authentication error occurs while updating the <code>CustomerInfo</code>,
+/// that will be reported to the delegate.
+/// However, if an error occurs during an explicit <code>logIn(using:)</code> call, that will be reported
+/// via the corresponding completion handler (or thrown when called using <code>await</code>).
+/// warning:
+/// The delegate is not retained, so your app must retain a reference
+/// to the delegate to prevent it from being unintentionally deallocated.
+@property (nonatomic, weak) id <RCPurchasesAuthenticationDelegate> _Nullable delegate;
+/// The access token for the currently authenticated user, if one exists.
+@property (nonatomic, readonly, copy) NSString * _Nullable currentAccessToken;
+/// Provide an app-specific alias for the current user
+/// \param appUserID The user’s alias
+///
+/// \param completion A completion handler that is invoked with the updated <code>CustomerInfo</code> (if any),
+/// a boolean indicating whether the user was created or restored, and an optional <code>PublicError</code>
+///
+- (void)identifyCurrentUserAsID:(NSString * _Nonnull)appUserID completion:(void (^ _Nonnull)(RCCustomerInfo * _Nullable, BOOL, NSError * _Nullable))completion;
+/// Log in to the SDK using the provided identity token
+/// warning:
+/// If the SDK is already logged in using a non-anonymous identity,
+/// then a subsequent invocation of this method will <em>link</em> the two identities together.
+/// \param token The <code>Identity</code> token for the user
+///
+/// \param completion A handler invoked after logging in has finished.
+///
+- (void)logInUsingToken:(RCIdentity * _Nonnull)token completion:(void (^ _Nonnull)(RCCustomerInfo * _Nullable, NSError * _Nullable))completion;
+/// Log the current identity out
+/// Invoking this reverts the SDK to an anonymous identity
+/// \param completion A handler invoked after logging out has finished
+///
+- (void)logOutWithCompletion:(void (^ _Nullable)(RCCustomerInfo * _Nullable, NSError * _Nullable))completion;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+/// The delegate for <code>Authentication</code>, responsible for responding to authentication errors that occur
+/// during passive SDK use.
+/// Typically, getting an authentication error means that the SDK needs a new <code>Identity</code> token provided
+/// to the <code>Authentication.logIn(using:)</code> method
+SWIFT_PROTOCOL_NAMED("AuthenticationDelegate")
+@protocol RCPurchasesAuthenticationDelegate <NSObject>
+/// The SDK encountered an unrecoverable authentication error while performing other operations
+/// This method is invoked when an attempt to refresh the session tokens fails, and the error corresponds
+/// to that error. Therefore, a single call into the SDK may result in <em>two</em> errors being reported. For example,
+/// if a call to <code>Purchases.customerInfo()</code> attempts causes the SDK to refresh its session tokens
+/// and that attempt fails, then this delegate method is invoked with the error from attempting to refresh
+/// the tokens, and the overall call to <code>customerInfo()</code> reports that the overall operation failed.
+/// This method is <em>not</em> invoked when <code>Authentication.logIn(using:)</code> or
+/// <code>Authentication.logOut()</code> fail, as both of those methods report any failures directly.
+/// When this method is invoked, all access tokens previously sent to <code>authenticatorDidUpdateAccessToken(_:)</code>
+/// should be assumed to be invalid.
+/// \param error The <code>PublicError</code> indicating why authentication has failed
+///
+- (void)authenticatorDidEncounterError:(NSError * _Nonnull)error;
+@optional
+/// The SDK has updated the current user’s access token
+/// This token can be used to communicate directly with the RevenueCat backend on behalf of the current user.
+/// \param newAccessToken The new access token, or <code>nil</code> if authentication failed.
+///
+- (void)authenticatorDidUpdateAccessToken:(NSString * _Nullable)newAccessToken;
+@end
+
 /// Defines different billing plan types that may be purchased on a product.
 SWIFT_CLASS_NAMED("BillingPlanType")
 @interface RCBillingPlanType : NSObject
@@ -1012,6 +946,7 @@ enum RCStoreKitVersion : NSInteger;
 @class RCDangerousSettings;
 @class RCPlatformInfo;
 enum RCEntitlementVerificationMode : NSInteger;
+@class RCDeviceIdentifierCollectionMode;
 @class RCConfiguration;
 /// The Builder for <code>Configuration</code>.
 SWIFT_CLASS_NAMED("Builder")
@@ -1094,10 +1029,13 @@ SWIFT_CLASS_NAMED("Builder")
 ///   </li>
 /// </ul>
 - (RCConfigurationBuilder * _Nonnull)withEntitlementVerificationMode:(enum RCEntitlementVerificationMode)mode SWIFT_WARN_UNUSED_RESULT;
-/// Enabling diagnostics will send some performance and debugging information from the SDK to our servers.
-/// Examples of this information include response times, cache hits or error codes.
-/// This information will be anonymous so it can’t be traced back to the end-user
-/// Defaults to <code>false</code>
+/// Enabling diagnostics sends performance and debugging information from the SDK to RevenueCat,
+/// including response times, cache hits, and error codes.
+/// This information is anonymous and cannot be traced back to the end user.
+/// Diagnostics are not sent to RevenueCat by default. They can be enabled locally by calling this
+/// method with <code>true</code>, or remotely only at the developer’s request or with their explicit approval.
+/// A remote setting takes precedence over the value configured here.
+/// Defaults to <code>false</code>.
 - (RCConfigurationBuilder * _Nonnull)withDiagnosticsEnabled:(BOOL)diagnosticsEnabled SWIFT_WARN_UNUSED_RESULT SWIFT_AVAILABILITY(watchos,introduced=8.0) SWIFT_AVAILABILITY(macos,introduced=12.0) SWIFT_AVAILABILITY(tvos,introduced=15.0) SWIFT_AVAILABILITY(ios,introduced=15.0);
 /// Set <code>StoreKitVersion</code>.
 /// Defaults to <code>StoreKitVersion/default</code> which lets the SDK select
@@ -1112,19 +1050,28 @@ SWIFT_CLASS_NAMED("Builder")
 ///   </li>
 /// </ul>
 - (RCConfigurationBuilder * _Nonnull)withStoreKitVersion:(enum RCStoreKitVersion)version SWIFT_WARN_UNUSED_RESULT;
+/// Set how the SDK collects device identifiers. <code>DeviceIdentifierCollectionMode/automatic</code> by default.
+- (RCConfigurationBuilder * _Nonnull)withDeviceIdentifierCollectionMode:(RCDeviceIdentifierCollectionMode * _Nonnull)deviceIdentifierCollectionMode SWIFT_WARN_UNUSED_RESULT;
 /// Set <code>automaticDeviceIdentifierCollectionEnabled</code>. This is enabled by default.
-/// Enable this setting to allow the collection of identifiers when setting the identifier for an
-/// attribution network. For example, when calling<code>Purchases/setAdjustID(_:)</code>
-/// or <code>Purchases/setAppsflyerID(_:)</code>, the SDK would collect the device identifiers like
-/// IDFA, IDFV or IP, if available, and send them to RevenueCat.
-/// This is required by some attribution networks to attribute installs and re-installs.
-/// Enabling this setting does NOT mean we will always collect the identifiers. We will only do so when
-/// setting an attribution network ID and the user has not limited tracking on their device.
-/// With this option disabled you can still collect device identifiers
-/// by calling <code>Purchases/collectDeviceIdentifiers()</code>
-- (RCConfigurationBuilder * _Nonnull)withAutomaticDeviceIdentifierCollectionEnabled:(BOOL)automaticDeviceIdentifierCollectionEnabled SWIFT_WARN_UNUSED_RESULT;
+/// <code>true</code> is equivalent to <code>DeviceIdentifierCollectionMode/automatic</code> and <code>false</code> to
+/// <code>DeviceIdentifierCollectionMode/functional</code>.
+- (RCConfigurationBuilder * _Nonnull)withAutomaticDeviceIdentifierCollectionEnabled:(BOOL)automaticDeviceIdentifierCollectionEnabled SWIFT_WARN_UNUSED_RESULT SWIFT_DEPRECATED_MSG("Use with(deviceIdentifierCollectionMode:): .automatic for true, .functional for false");
+/// Set <code>iamEnabled</code>. This is <em>disabled</em> by default.
+/// Enabling tells the SDK to prefer using token-based user sessions for communicating with the server.
+/// seealso:
+/// <code>with(iamEnabled:keychainAccessGroup:)</code>
+- (RCConfigurationBuilder * _Nonnull)withIAMEnabled:(BOOL)iamEnabled SWIFT_WARN_UNUSED_RESULT;
+/// Set <code>iamEnabled</code> with a specific keychain access group. This is <em>disabled</em> by default.
+/// Enabling tells the SDK to prefer using token-based user sessions for communicating with the server.
+/// Use the <code>keychainAccessGroup</code> parameter to share tokens between your app and its extensions.
+- (RCConfigurationBuilder * _Nonnull)withIAMEnabled:(BOOL)iamEnabled keychainAccessGroup:(NSString * _Nonnull)keychainAccessGroup SWIFT_WARN_UNUSED_RESULT;
 /// Generate a <code>Configuration</code> object given the values configured by this builder.
 - (RCConfiguration * _Nonnull)build SWIFT_WARN_UNUSED_RESULT;
+/// Overrides the preferred locale for RevenueCatUI components.
+/// Defaults to <code>nil</code>, which means using the default user locale for RevenueCatUI components.
+/// \param preferredUILocaleOverride A locale string in the format “language_region” (e.g., “en_US”).
+///
+- (RCConfigurationBuilder * _Nonnull)withPreferredUILocaleOverride:(NSString * _Nullable)preferredUILocaleOverride SWIFT_WARN_UNUSED_RESULT;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
@@ -1387,6 +1334,24 @@ SWIFT_CLASS_NAMED("CustomerInfo")
 @end
 
 @interface RCCustomerInfo (SWIFT_EXTENSION(RevenueCat))
+@end
+
+/// A subscriber attribute value
+/// For more information, refer <a href="https://docs.revenuecat.com/docs/subscriber-attributes">to our guide</a>.
+SWIFT_CLASS_NAMED("Attribute")
+@interface RCCustomerAttribute : NSObject
+/// The key for this attribute.
+/// Attribute keys that begin with <code>$</code> indicate reserved names used by RevenueCat
+@property (nonatomic, readonly, copy) NSString * _Nonnull key;
+/// The value for this attribute.
+@property (nonatomic, readonly, copy) NSString * _Nonnull value;
+/// The last time this value was modified
+@property (nonatomic, readonly, copy) NSDate * _Nonnull lastUpdatedDate;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+@interface RCCustomerInfo (SWIFT_EXTENSION(RevenueCat))
 @property (nonatomic, readonly, copy) NSDictionary<NSString *, id> * _Nonnull rawData;
 @end
 
@@ -1430,6 +1395,13 @@ SWIFT_CLASS_NAMED("DangerousSettings")
 ///   </li>
 /// </ul>
 @property (nonatomic, readonly) BOOL customEntitlementComputation;
+/// Forces the SDK to allow using a Test Store API key in Release builds.
+/// By default, configuring the SDK with a Test Store API key in a Release build crashes the app to prevent
+/// uploading it to the App Store.
+/// important:
+/// Avoid enabling this except when necessary (e.g. internal builds compiled in Release that are
+/// never uploaded to the App Store), to make sure no builds using the Test Store reach the stores.
+@property (nonatomic, readonly) BOOL forceAllowTestStoreInReleaseBuilds;
 - (nonnull instancetype)init;
 /// Only use a Dangerous Setting if suggested by RevenueCat support team.
 /// \param autoSyncPurchases Disable or enable subscribing to the StoreKit queue.
@@ -1437,12 +1409,59 @@ SWIFT_CLASS_NAMED("DangerousSettings")
 /// automatically.
 ///
 - (nonnull instancetype)initWithAutoSyncPurchases:(BOOL)autoSyncPurchases;
+/// Only use a Dangerous Setting if suggested by RevenueCat support team.
+/// \param autoSyncPurchases Disable or enable subscribing to the StoreKit queue.
+/// If this is disabled, RevenueCat won’t observe the StoreKit queue, and it will not sync any purchase
+/// automatically.
+///
+/// \param forceAllowTestStoreInReleaseBuilds Forces the SDK to allow using a Test Store API key in
+/// Release builds. Avoid enabling this except when necessary, to make sure no builds using the Test Store
+/// reach the stores.
+///
+- (nonnull instancetype)initWithAutoSyncPurchases:(BOOL)autoSyncPurchases forceAllowTestStoreInReleaseBuilds:(BOOL)forceAllowTestStoreInReleaseBuilds;
 /// note:
 /// this is <code>internal</code> only so the only <code>public</code> way to enable <code>customEntitlementComputation</code>
 /// is through <code>Purchases/configureInCustomEntitlementsComputationMode(apiKey:appUserID:)</code>.
 - (nonnull instancetype)initWithAutoSyncPurchases:(BOOL)autoSyncPurchases customEntitlementComputation:(BOOL)customEntitlementComputation;
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
+@end
+
+/// Defines which device identifiers the SDK sends to RevenueCat without an explicit call.
+/// <code>Purchases/collectDeviceIdentifiers()</code> collects them in every mode.
+/// <h3>Related Symbols</h3>
+/// <ul>
+///   <li>
+///     <code>Configuration/Builder/with(deviceIdentifierCollectionMode:)</code>
+///   </li>
+/// </ul>
+SWIFT_CLASS_NAMED("DeviceIdentifierCollectionMode")
+@interface RCDeviceIdentifierCollectionMode : NSObject
+/// The SDK sends the device’s <code>identifierForVendor</code> in the <code>X-Apple-Device-Identifier</code> header of
+/// its requests, and collects device identifiers like IDFA, IDFV or IP, if available, when setting
+/// the identifier for an attribution network. For example, when calling
+/// <code>Purchases/setAdjustID(_:)</code> or <code>Purchases/setAppsflyerID(_:)</code>.
+/// This is required by some attribution networks to attribute installs and re-installs.
+/// The IDFA is all zeros unless the user has authorized tracking. The IDFV and IP are collected
+/// regardless.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCDeviceIdentifierCollectionMode * _Nonnull automatic;)
++ (RCDeviceIdentifierCollectionMode * _Nonnull)automatic SWIFT_WARN_UNUSED_RESULT;
+/// The SDK only sends the device’s <code>identifierForVendor</code> in the <code>X-Apple-Device-Identifier</code> header
+/// of its requests. RevenueCat needs it to validate StoreKit 1 receipts created with a StoreKit
+/// Configuration file in Xcode. In macOS and Mac Catalyst sandbox builds, the header carries an
+/// identifier derived from the device’s MAC address instead.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCDeviceIdentifierCollectionMode * _Nonnull functional;)
++ (RCDeviceIdentifierCollectionMode * _Nonnull)functional SWIFT_WARN_UNUSED_RESULT;
+/// The SDK does not send the <code>X-Apple-Device-Identifier</code> header and only collects device
+/// identifiers when <code>Purchases/collectDeviceIdentifiers()</code> is called.
+/// warning:
+/// RevenueCat needs the <code>X-Apple-Device-Identifier</code> header to validate StoreKit 1
+/// receipts created with a StoreKit Configuration file in Xcode. In this mode, those test
+/// purchases fail.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCDeviceIdentifierCollectionMode * _Nonnull manualOnly;)
++ (RCDeviceIdentifierCollectionMode * _Nonnull)manualOnly SWIFT_WARN_UNUSED_RESULT;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
 SWIFT_CLASS("_TtC10RevenueCat24DiagnosticsPostOperation")
@@ -1654,6 +1673,7 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCPurchasesErrorCode, "ErrorCode", open) {
   RCPurchaseBelongsToOtherUser SWIFT_COMPILE_NAME("purchaseBelongsToOtherUser") = 40,
   RCExpiredWebPurchaseToken SWIFT_COMPILE_NAME("expiredWebPurchaseToken") = 41,
   RCTestStoreSimulatedPurchaseError SWIFT_COMPILE_NAME("testStoreSimulatedPurchaseError") = 42,
+  RCItemNotPurchasedError SWIFT_COMPILE_NAME("itemNotPurchasedError") = 43,
 };
 static NSString * _Nonnull const RCPurchasesErrorCodeDomain = @"RevenueCat.ErrorCode";
 
@@ -1684,6 +1704,10 @@ SWIFT_CLASS("_TtC10RevenueCat24GetCustomerInfoOperation")
 @interface GetCustomerInfoOperation : CacheableNetworkOperation
 @end
 
+SWIFT_CLASS("_TtC10RevenueCat32GetHostedCheckoutStatusOperation")
+@interface GetHostedCheckoutStatusOperation : CacheableNetworkOperation
+@end
+
 SWIFT_CLASS("_TtC10RevenueCat28GetIntroEligibilityOperation")
 @interface GetIntroEligibilityOperation : NetworkOperation
 @end
@@ -1694,6 +1718,10 @@ SWIFT_CLASS("_TtC10RevenueCat21GetOfferingsOperation")
 
 SWIFT_CLASS("_TtC10RevenueCat37GetProductEntitlementMappingOperation")
 @interface GetProductEntitlementMappingOperation : CacheableNetworkOperation
+@end
+
+SWIFT_CLASS("_TtC10RevenueCat32GetRemoteConfigFallbackOperation")
+@interface GetRemoteConfigFallbackOperation : CacheableNetworkOperation
 @end
 
 SWIFT_CLASS("_TtC10RevenueCat24GetRemoteConfigOperation")
@@ -1716,16 +1744,59 @@ SWIFT_CLASS("_TtC10RevenueCat31GetWebOfferingProductsOperation")
 @interface GetWebOfferingProductsOperation : CacheableNetworkOperation
 @end
 
-SWIFT_CLASS("_TtC10RevenueCat20GetWorkflowOperation")
-@interface GetWorkflowOperation : CacheableNetworkOperation
-@end
-
-SWIFT_CLASS("_TtC10RevenueCat25GetWorkflowsListOperation")
-@interface GetWorkflowsListOperation : CacheableNetworkOperation
-@end
-
 SWIFT_CLASS("_TtC10RevenueCat15HealthOperation")
 @interface HealthOperation : CacheableNetworkOperation
+@end
+
+@class RCIdentitySource;
+/// An identity from an external provider
+SWIFT_CLASS_NAMED("Identity")
+@interface RCIdentity : NSObject
+/// A Sign In With Apple identity
+/// \param identityToken The <code>identityToken</code> from an <code>ASAuthorizationAppleIDCredential</code>
+///
+///
+/// returns:
+/// An <code>Identity</code> that can be used to log in to the <code>Purchases</code> type
++ (RCIdentity * _Nonnull)identityWithSignInWithAppleToken:(NSData * _Nonnull)identityToken SWIFT_WARN_UNUSED_RESULT;
+/// An OIDC identity
++ (RCIdentity * _Nonnull)identityWithOIDCToken:(NSData * _Nonnull)identityToken SWIFT_WARN_UNUSED_RESULT;
+/// A Firebase identity
++ (RCIdentity * _Nonnull)identityWithFirebaseToken:(NSData * _Nonnull)identityToken SWIFT_WARN_UNUSED_RESULT;
+/// A Google identity
++ (RCIdentity * _Nonnull)identityWithGoogleToken:(NSData * _Nonnull)identityToken SWIFT_WARN_UNUSED_RESULT;
+/// Retrieve the source service of this identity
+@property (nonatomic, readonly, strong) RCIdentitySource * _Nonnull identitySource;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+/// The source of an identity
+SWIFT_CLASS_NAMED("IdentitySource")
+@interface RCIdentitySource : NSObject
+/// The identity is considered “anonymous”
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCIdentitySource * _Nonnull anonymous;)
++ (RCIdentitySource * _Nonnull)anonymous SWIFT_WARN_UNUSED_RESULT;
+/// The identity is from an OpenID Connect provider
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCIdentitySource * _Nonnull oidc;)
++ (RCIdentitySource * _Nonnull)oidc SWIFT_WARN_UNUSED_RESULT;
+/// The identity is from Google
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCIdentitySource * _Nonnull google;)
++ (RCIdentitySource * _Nonnull)google SWIFT_WARN_UNUSED_RESULT;
+/// The identity is a Sign In With Apple identity
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCIdentitySource * _Nonnull signInWithApple;)
++ (RCIdentitySource * _Nonnull)signInWithApple SWIFT_WARN_UNUSED_RESULT;
+/// The identity is from Facebook
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCIdentitySource * _Nonnull facebook;)
++ (RCIdentitySource * _Nonnull)facebook SWIFT_WARN_UNUSED_RESULT;
+/// The identity is from Firebase
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCIdentitySource * _Nonnull firebase;)
++ (RCIdentitySource * _Nonnull)firebase SWIFT_WARN_UNUSED_RESULT;
+/// A raw textual representation of this identity, such as <code>"anonymous"</code>
+@property (nonatomic, readonly, copy) NSString * _Nonnull rawValue;
+@property (nonatomic, readonly, copy) NSString * _Nonnull description;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
 @class RCSubscriptionPeriod;
@@ -1835,20 +1906,86 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCLogLevel, "LogLevel", open) {
 /// Type representing an ad mediation network name.
 /// Use the predefined static properties for common mediators, or create custom values
 /// for other mediation networks.
-SWIFT_CLASS_NAMED("MediatorName")
-@interface RCMediatorName : NSObject
-/// The raw string value of the mediator name
-@property (nonatomic, readonly, copy) NSString * _Nonnull rawValue;
-/// Creates a mediator name with the specified raw value
-- (nonnull instancetype)initWithRawValue:(NSString * _Nonnull)rawValue OBJC_DESIGNATED_INITIALIZER;
-/// Google AdMob mediation network
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCMediatorName * _Nonnull adMob;)
-+ (RCMediatorName * _Nonnull)adMob SWIFT_WARN_UNUSED_RESULT;
-/// AppLovin MAX mediation network
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCMediatorName * _Nonnull appLovin;)
-+ (RCMediatorName * _Nonnull)appLovin SWIFT_WARN_UNUSED_RESULT;
+SWIFT_CLASS("_TtC10RevenueCat12MediatorName")
+@interface MediatorName : NSObject
 - (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
 @property (nonatomic, readonly) NSUInteger hash;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+/// Whether the subscriber can be asked for consent to share their multiseat group’s information with your app,
+/// and if not, why.
+/// Only display the consent sheet when <code>isEligible</code> is <code>true</code>. Eligibility tells you whether you can ask,
+/// not what the group purchaser chose.
+SWIFT_CLASS_NAMED("MultiSeatDataSharingConsentEligibility")
+@interface RCMultiSeatDataSharingConsentEligibility : NSObject
+/// The subscriber can be asked for consent.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCMultiSeatDataSharingConsentEligibility * _Nonnull eligible;)
++ (RCMultiSeatDataSharingConsentEligibility * _Nonnull)eligible SWIFT_WARN_UNUSED_RESULT;
+/// The group purchaser already consented to share their multiseat group’s information. Don’t ask again.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCMultiSeatDataSharingConsentEligibility * _Nonnull alreadyConsented;)
++ (RCMultiSeatDataSharingConsentEligibility * _Nonnull)alreadyConsented SWIFT_WARN_UNUSED_RESULT;
+/// The person isn’t the group purchaser of an active multiseat subscription for the original transaction.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCMultiSeatDataSharingConsentEligibility * _Nonnull noOwnedActiveSubscription;)
++ (RCMultiSeatDataSharingConsentEligibility * _Nonnull)noOwnedActiveSubscription SWIFT_WARN_UNUSED_RESULT;
+/// The subscription uses developer-hosted invitations, so your own records describe the group.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCMultiSeatDataSharingConsentEligibility * _Nonnull notAppleManaged;)
++ (RCMultiSeatDataSharingConsentEligibility * _Nonnull)notAppleManaged SWIFT_WARN_UNUSED_RESULT;
+/// String representation of the eligibility.
+@property (nonatomic, readonly, copy) NSString * _Nonnull rawValue;
+/// Whether the subscriber can be asked for consent.
+@property (nonatomic, readonly) BOOL isEligible;
+- (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
+@property (nonatomic, readonly) NSUInteger hash;
+@property (nonatomic, readonly, copy) NSString * _Nonnull description;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+@class NSNumber;
+@class NSDecimalNumber;
+/// One tier of a multiseat subscription’s tiered-based pricing.
+/// A tier covers a range of seat counts, from <code>minimumSeats</code> to <code>maximumSeats</code>, and gives the price
+/// of one seat in that range.
+/// seealso:
+/// <code>MultiSeatTieredPricing/priceTiers</code>
+SWIFT_CLASS_NAMED("MultiSeatPriceTier")
+@interface RCMultiSeatPriceTier : NSObject
+/// The smallest number of seats this tier covers, inclusive.
+@property (nonatomic, readonly) NSInteger minimumSeats;
+/// The largest number of seats this tier covers, inclusive, or <code>nil</code> if the tier has no upper limit.
+/// note:
+/// Objective-C only, because <code>Int?</code> can’t be represented in Objective-C.
+/// Swift callers should use <code>maximumSeats</code> instead.
+@property (nonatomic, readonly, strong) NSNumber * _Nullable maximumSeats;
+/// The price of one seat in this tier, in the product’s currency.
+/// note:
+/// Objective-C only. Swift callers should use <code>pricePerSeat</code> instead.
+@property (nonatomic, readonly, strong) NSDecimalNumber * _Nonnull pricePerSeat;
+/// The price of one seat in this tier, formatted in the product’s currency and locale.
+/// For example, “$4.99”.
+@property (nonatomic, readonly, copy) NSString * _Nonnull localizedPricePerSeatString;
+/// The ISO 4217 code of the currency of <code>pricePerSeat</code>, which is the product’s currency.
+/// For example, “USD”.
+@property (nonatomic, readonly, copy) NSString * _Nullable currencyCode;
+- (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
+@property (nonatomic, readonly) NSUInteger hash;
+@property (nonatomic, readonly, copy) NSString * _Nonnull description;
+- (nonnull instancetype)init SWIFT_UNAVAILABLE;
++ (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+/// The seat-based pricing of a multiseat subscription.
+/// seealso:
+/// <code>StoreProduct/multiSeatTieredPricing</code>
+SWIFT_CLASS_NAMED("MultiSeatTieredPricing")
+@interface RCMultiSeatTieredPricing : NSObject
+/// The tiers for the multiseat pricing, in ascending order based on seat count.
+@property (nonatomic, readonly, copy) NSArray<RCMultiSeatPriceTier *> * _Nonnull priceTiers;
+- (BOOL)isEqual:(id _Nullable)object SWIFT_WARN_UNUSED_RESULT;
+@property (nonatomic, readonly) NSUInteger hash;
+@property (nonatomic, readonly, copy) NSString * _Nonnull description;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
@@ -1873,6 +2010,9 @@ SWIFT_CLASS_NAMED("NonSubscriptionTransaction")
 @property (nonatomic, readonly, copy) NSString * _Nonnull productIdentifier;
 /// The date that App Store charged the user’s account.
 @property (nonatomic, readonly, copy) NSDate * _Nonnull purchaseDate;
+/// Date of the original store transaction. Earlier than <code>purchaseDate</code> on a restore.
+/// <code>nil</code> when the store never reported one.
+@property (nonatomic, readonly, copy) NSDate * _Nullable originalPurchaseDate;
 /// The unique identifier for the transaction created by RevenueCat.
 @property (nonatomic, readonly, copy) NSString * _Nonnull transactionIdentifier;
 /// The unique identifier for the transaction created by the Store.
@@ -1883,6 +2023,8 @@ SWIFT_CLASS_NAMED("NonSubscriptionTransaction")
 @property (nonatomic, readonly, strong) RCProductPaidPrice * _Nullable price;
 /// Whether or not the purchase was made in sandbox mode.
 @property (nonatomic, readonly) BOOL isSandbox;
+/// The display name of the product as configured in the RevenueCat dashboard.
+@property (nonatomic, readonly, copy) NSString * _Nullable displayName;
 @property (nonatomic, readonly, copy) NSString * _Nonnull description;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
@@ -2043,7 +2185,7 @@ SWIFT_CLASS_NAMED("Package")
 /// returns:
 /// an optional description of the packageType.
 + (NSString * _Nullable)stringFrom:(enum RCPackageType)packageType SWIFT_WARN_UNUSED_RESULT;
-/// \param string A string that maps to a enumeration value of type <code>PackageType</code>
+/// \param string A string that maps to an enumeration value of type <code>PackageType</code>
 ///
 ///
 /// returns:
@@ -2116,7 +2258,7 @@ SWIFT_CLASS("_TtC10RevenueCat19PaymentQueueWrapper")
 typedef SWIFT_ENUM_NAMED(NSInteger, RCPeriodType, "PeriodType", open) {
 /// If the entitlement is not under an introductory or trial period.
   RCNormal SWIFT_COMPILE_NAME("normal") = 0,
-/// If the entitlement is under a introductory price period.
+/// If the entitlement is under an introductory price period.
   RCIntro SWIFT_COMPILE_NAME("intro") = 1,
 /// If the entitlement is under a trial period.
   RCTrial SWIFT_COMPILE_NAME("trial") = 2,
@@ -2137,9 +2279,24 @@ SWIFT_CLASS("_TtC10RevenueCat28PostAttributionDataOperation")
 @interface PostAttributionDataOperation : NetworkOperation
 @end
 
+/// Registers a StoreKit external purchase token with RevenueCat, for a purchase made outside of
+/// Apple’s in-app purchase system.
+/// The response carries the identifier that the checkout is then started with.
+SWIFT_CLASS("_TtC10RevenueCat34PostExternalPurchaseTokenOperation")
+@interface PostExternalPurchaseTokenOperation : CacheableNetworkOperation
+@end
+
 /// A <code>NetworkOperation</code> for posting feature events to the feature events endpoint.
 SWIFT_CLASS("_TtC10RevenueCat26PostFeatureEventsOperation")
 @interface PostFeatureEventsOperation : NetworkOperation
+@end
+
+/// Creates a checkout session for in-app web checkout, where a payment provider’s page is presented
+/// inside the app instead of the purchase being handed off to the browser.
+/// The response carries the page to present and the success URL that marks the end of the checkout, or says the
+/// session the customer was given before already ended in a purchase.
+SWIFT_CLASS("_TtC10RevenueCat27PostHostedCheckoutOperation")
+@interface PostHostedCheckoutOperation : CacheableNetworkOperation
 @end
 
 SWIFT_CLASS("_TtC10RevenueCat47PostIsPurchaseAllowedByRestoreBehaviorOperation")
@@ -2223,7 +2380,7 @@ SWIFT_CLASS("_TtC10RevenueCat18ProductsFetcherSK1")
 - (void)request:(SKRequest * _Nonnull)request didFailWithError:(NSError * _Nonnull)error;
 @end
 
-/// Basic implemenation of a <code>ProductsManagerType</code>
+/// Fetches Apple products using the configured StoreKit version.
 SWIFT_CLASS("_TtC10RevenueCat15ProductsManager")
 @interface ProductsManager : NSObject
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
@@ -2307,6 +2464,8 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCPurchaseOwnershipType, "PurchaseOwnershipT
   RCPurchaseOwnershipTypeFamilyShared = 1,
 /// The ownership type could not be determined.
   RCPurchaseOwnershipTypeUnknown = 2,
+/// The user has access to the purchase through an organization.
+  RCPurchaseOwnershipTypeAssigned = 3,
 };
 
 /// <code>PurchaseParams</code> can be used to add configuration options when making a purchase.
@@ -2366,6 +2525,27 @@ SWIFT_CLASS_NAMED("Builder")
 /// \param introductoryOfferEligibilityJWS The <code>introductoryOfferEligibilityJWS</code> to apply to the purchase.
 ///
 - (nonnull instancetype)withIntroductoryOfferEligibilityJWS:(NSString * _Nonnull)introductoryOfferEligibilityJWS SWIFT_WARN_UNUSED_RESULT SWIFT_AVAILABILITY(visionos,introduced=2.4) SWIFT_AVAILABILITY(watchos,introduced=11.4) SWIFT_AVAILABILITY(tvos,introduced=18.4) SWIFT_AVAILABILITY(macos,introduced=15.4) SWIFT_AVAILABILITY(ios,introduced=15.0);
+/// Sets the number of seats to purchase for a multiseat subscription.
+/// Not supported for Test Store products.
+/// Availability: iOS 16.0+, macOS 13.0+, tvOS 16.0+, watchOS 9.0+, visionOS 1.0+
+/// Requires that you build your app with Xcode 27.3+. If your app is built with an earlier version
+/// of Xcode, purchases that include seats fail with <code>ErrorCode/unsupportedError</code>.
+/// \param seats The number of seats the purchase should grant.
+/// If not specified, the purchase is made without a seat count.
+///
+- (nonnull instancetype)withSeats:(NSInteger)seats SWIFT_WARN_UNUSED_RESULT SWIFT_AVAILABILITY(visionos,introduced=1.0) SWIFT_AVAILABILITY(watchos,introduced=9.0) SWIFT_AVAILABILITY(tvos,introduced=16.0) SWIFT_AVAILABILITY(macos,introduced=13.0) SWIFT_AVAILABILITY(ios,introduced=16.0);
+/// Suppresses the store’s multiseat invitation sheet that the system presents after
+/// a multiseat subscription purchase with Apple-hosted invitations.
+/// Only applied to StoreKit 2 purchases. This option is ignored for StoreKit 1 purchases
+/// and Test Store products.
+/// Availability: iOS 16.0+, macOS 13.0+, tvOS 16.0+, watchOS 9.0+, visionOS 1.0+
+/// Suppressing the invitation sheet is supported on iOS 16+, but requires that you
+/// build your app with Xcode 27.3+. If your app is built with an earlier version
+/// of Xcode, this option is ignored.
+/// \param suppressStoreMultiSeatInvitationSheet Whether to suppress
+/// the system invitation sheet. If not specified, the store’s default behavior is used.
+///
+- (nonnull instancetype)withSuppressStoreMultiSeatInvitationSheet:(BOOL)suppressStoreMultiSeatInvitationSheet SWIFT_WARN_UNUSED_RESULT SWIFT_AVAILABILITY(visionos,introduced=1.0) SWIFT_AVAILABILITY(watchos,introduced=9.0) SWIFT_AVAILABILITY(tvos,introduced=16.0) SWIFT_AVAILABILITY(macos,introduced=13.0) SWIFT_AVAILABILITY(ios,introduced=16.0);
 /// Generate a <code>Configuration</code> object given the values configured by this builder.
 - (RCPurchaseParams * _Nonnull)build SWIFT_WARN_UNUSED_RESULT;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
@@ -2379,6 +2559,7 @@ SWIFT_CLASS_NAMED("PurchaserInfo") SWIFT_AVAILABILITY(macos,obsoleted=1,message=
 
 @protocol RCPurchasesDelegate;
 @class RCStorefront;
+@class NSWindow;
 @class RCWebPurchaseRedemption;
 @class RCVirtualCurrencies;
 /// Interface for <code>Purchases</code>.
@@ -2401,8 +2582,7 @@ SWIFT_PROTOCOL_NAMED("PurchasesType")
 ///   </li>
 /// </ul>
 @property (nonatomic, readonly, copy) NSString * _Nullable storeFrontCountryCode;
-/// The <code>appUserID</code> used by <code>Purchases</code>.
-/// If not passed on initialization this will be generated and cached by <code>Purchases</code>.
+/// Returns <code>true</code> if the current RevenueCat user is anonymous, <code>false</code> otherwise.
 @property (nonatomic, readonly) BOOL isAnonymous;
 /// Controls if purchases should be made and transactions finished automatically by RevenueCat.
 /// * <code>PurchasesAreCompletedBy/revenueCat</code> by default.
@@ -3085,6 +3265,95 @@ SWIFT_PROTOCOL_NAMED("PurchasesType")
 /// the <code>CustomerInfo</code> will be opened. If <code>CustomerInfo/managementURL</code> is not available,
 /// the App Store’s subscription management section will be opened.
 - (void)showManageSubscriptionsWithCompletionHandler:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(macos,introduced=10.15) SWIFT_AVAILABILITY(ios,introduced=13.0) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable);
+/// Checks whether the subscriber can be asked for consent to share their multiseat group’s
+/// information with your app, for the subscription group of the given product.
+/// Only offer the consent request when <code>MultiSeatDataSharingConsentEligibility/isEligible</code> is <code>true</code>.
+/// Eligibility tells you whether you can ask, not what the group purchaser chose.
+/// \param storeProduct A multi-seat subscription <code>StoreProduct</code>. Eligibility is checked for the
+/// product’s subscription group.
+///
+///
+/// throws:
+/// An <code>Error</code> if eligibility can’t be checked.
+///
+/// returns:
+/// Whether the subscriber can be asked for consent, and if not, why.
+- (void)multiSeatDataSharingConsentEligibilityForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct completion:(void (^ _Nonnull)(RCMultiSeatDataSharingConsentEligibility * _Nullable, NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3) SWIFT_AVAILABILITY(ios,introduced=27.3);
+/// Checks whether the subscriber can be asked for consent to share their multiseat group’s
+/// information with your app, for the subscription group of the given package’s product.
+/// Only offer the consent request when <code>MultiSeatDataSharingConsentEligibility/isEligible</code> is <code>true</code>.
+/// Eligibility tells you whether you can ask, not what the group purchaser chose.
+/// \param package A <code>Package</code> whose <code>Package/storeProduct</code> is a multi-seat subscription.
+/// Eligibility is checked for the product’s subscription group.
+///
+///
+/// throws:
+/// An <code>Error</code> if eligibility can’t be checked.
+///
+/// returns:
+/// Whether the subscriber can be asked for consent, and if not, why.
+- (void)multiSeatDataSharingConsentEligibilityForPackage:(RCPackage * _Nonnull)package completion:(void (^ _Nonnull)(RCMultiSeatDataSharingConsentEligibility * _Nullable, NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3) SWIFT_AVAILABILITY(ios,introduced=27.3);
+/// Presents the App Store’s multi-seat invitation sheet for the subscription group of the given product,
+/// allowing the subscriber to invite other people to share the seats of their multi-seat subscription.
+/// note:
+/// If the user dismisses the sheet, this method returns normally without throwing.
+/// In Objective-C, the completion handler is called with a <code>nil</code> error.
+/// \param storeProduct A multi-seat subscription <code>StoreProduct</code>. The sheet is presented for the
+/// product’s subscription group.
+///
+/// \param window The <code>NSWindow</code> to present the sheet from.
+///
+///
+/// throws:
+/// An <code>Error</code> if the sheet can’t be presented.
+- (void)presentMultiSeatInvitationSheetForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+/// Presents the App Store’s multi-seat invitation sheet for the subscription group of the given package’s
+/// product, allowing the subscriber to invite other people to share the seats of their multi-seat subscription.
+/// note:
+/// If the user dismisses the sheet, this method returns normally without throwing.
+/// In Objective-C, the completion handler is called with a <code>nil</code> error.
+/// \param package A <code>Package</code> whose <code>Package/storeProduct</code> is a multi-seat subscription.
+/// The sheet is presented for the product’s subscription group.
+///
+/// \param window The <code>NSWindow</code> to present the sheet from.
+///
+///
+/// throws:
+/// An <code>Error</code> if the sheet can’t be presented.
+- (void)presentMultiSeatInvitationSheetForPackage:(RCPackage * _Nonnull)package fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+/// Presents the App Store’s multiseat data sharing consent sheet for the subscription group of the given
+/// product, asking the subscriber for consent to share their multiseat group’s information with your app.
+/// Before presenting the sheet, this checks that the subscriber is eligible to be asked.
+/// note:
+/// If the user dismisses the sheet, this method returns normally without throwing.
+/// In Objective-C, the completion handler is called with a <code>nil</code> error.
+/// \param storeProduct A multi-seat subscription <code>StoreProduct</code>.
+/// The sheet is presented for the product’s subscription group.
+///
+/// \param window The <code>NSWindow</code> to present the sheet from.
+///
+///
+/// throws:
+/// <code>ErrorCode/ineligibleError</code> if the subscriber isn’t eligible to be asked for consent,
+/// or another <code>Error</code> if the sheet can’t be presented.
+- (void)presentMultiSeatDataSharingConsentSheetForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+/// Presents the App Store’s multiseat data sharing consent sheet for the subscription group of the given
+/// package’s product, asking the subscriber for consent to share their multiseat group’s information with
+/// your app.
+/// Before presenting the sheet, this checks that the subscriber is eligible to be asked.
+/// note:
+/// If the user dismisses the sheet, this method returns normally without throwing.
+/// In Objective-C, the completion handler is called with a <code>nil</code> error.
+/// \param package A <code>Package</code> whose <code>Package/storeProduct</code> is a multi-seat subscription.
+/// The sheet is presented for the product’s subscription group.
+///
+/// \param window The <code>NSWindow</code> to present the sheet from.
+///
+///
+/// throws:
+/// <code>ErrorCode/ineligibleError</code> if the subscriber isn’t eligible to be asked for consent,
+/// or another <code>Error</code> if the sheet can’t be presented.
+- (void)presentMultiSeatDataSharingConsentSheetForPackage:(RCPackage * _Nonnull)package fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
 /// <code>Attribution</code> object that is responsible for all explicit attribution APIs
 /// as well as subscriber attributes that RevenueCat offers.
 /// <h4>Example:</h4>
@@ -3147,6 +3416,18 @@ SWIFT_PROTOCOL_NAMED("PurchasesType")
 /// object containing the subscriber’s virtual currencies.
 ///
 - (void)getVirtualCurrenciesWithCompletion:(void (^ _Nonnull)(RCVirtualCurrencies * _Nullable, NSError * _Nullable))completion;
+/// Spends virtual currencies
+/// warning:
+/// Using this method requires enabling IAM.
+/// \param amounts A dictionary key by <code>VirtualCurrency</code> codes with values corresponding
+/// to the amount of that currency to spend. Values must be positive non-zero numbers. Negative values will
+/// be interpreted as positive. Zero values are ignored.
+///
+/// \param reference An app-specified string to refer to this transaction
+///
+/// \param completion The callback that is invoked with the request is complete
+///
+- (void)spendVirtualCurrenciesWithAmounts:(NSDictionary<NSString *, NSNumber *> * _Nonnull)amounts reference:(NSString * _Nullable)reference completion:(void (^ _Nonnull)(RCVirtualCurrencies * _Nullable, NSError * _Nullable))completion;
 /// The currently cached <code>VirtualCurrencies</code> if one is available.
 /// This is synchronous, and therefore useful for contexts where an app needs a <code>VirtualCurrencies</code>
 /// right away without waiting for a callback, like a SwiftUI view.
@@ -3320,10 +3601,19 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, copy) NSString * _No
 @property (nonatomic) enum RCPurchasesAreCompletedBy purchasesAreCompletedBy;
 @property (nonatomic, readonly, copy) NSString * _Nullable storeFrontCountryCode;
 @property (nonatomic, readonly, copy) NSLocale * _Nullable storeFrontLocale SWIFT_AVAILABILITY(watchos,introduced=9.0) SWIFT_AVAILABILITY(tvos,introduced=16.0) SWIFT_AVAILABILITY(macos,introduced=13.0) SWIFT_AVAILABILITY(ios,introduced=16.0);
-/// The ad tracker for reporting ad impressions, clicks, and revenue to RevenueCat.
-@property (nonatomic, readonly, strong) RCAdTracker * _Nonnull adTracker SWIFT_AVAILABILITY(watchos,introduced=8.0) SWIFT_AVAILABILITY(macos,introduced=12.0) SWIFT_AVAILABILITY(tvos,introduced=15.0) SWIFT_AVAILABILITY(ios,introduced=15.0);
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
+@end
+
+@interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
+/// Overrides the preferred locale for RevenueCatUI components.
+/// Setting this will affect the display of RevenueCat UI components, such as the Paywalls.
+/// important:
+/// This method only takes effect after <code>Purchases</code> has been configured.
+/// \param locale A locale string in the format “language_region” (e.g., “en_US”).
+/// Use <code>nil</code> to remove the override and use the default user locale determined by the system.
+///
+- (void)overridePreferredUILocale:(NSString * _Nullable)locale;
 @end
 
 SWIFT_PROTOCOL("_TtP10RevenueCat29PurchasesOrchestratorDelegate_")
@@ -3407,9 +3697,47 @@ SWIFT_AVAILABILITY(visionos,introduced=2.0) SWIFT_AVAILABILITY(watchos,introduce
 @end
 
 @interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
+/// Enable debug logging. Useful for debugging issues with the lovely team @RevenueCat.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class) BOOL debugLogsEnabled SWIFT_DEPRECATED_MSG("use Purchases.logLevel instead");)
++ (BOOL)debugLogsEnabled SWIFT_WARN_UNUSED_RESULT;
++ (void)setDebugLogsEnabled:(BOOL)newValue;
+/// Deprecated
+@property (nonatomic) BOOL allowSharingAppStoreAccount SWIFT_DEPRECATED_MSG("\n    Configure behavior through the RevenueCat dashboard instead. If you have configured the \"Legacy\" restore\n    behavior in the [RevenueCat Dashboard](app.revenuecat.com) and are currently setting this to `true`, keep\n    this setting active.\n    ");
+/// Deprecated. Where responsibility for completing purchase transactions lies.
+@property (nonatomic) BOOL finishTransactions SWIFT_DEPRECATED_MSG("Use ``purchasesAreCompletedBy`` instead.");
+/// Deprecated
++ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
+/// Send your attribution data to RevenueCat so you can track the revenue generated by your different campaigns.
+/// <h4>Related articles</h4>
+/// <ul>
+///   <li>
+///     <a href="https://docs.revenuecat.com/docs/attribution">Attribution</a>
+///   </li>
+/// </ul>
+/// \param data Dictionary provided by the network.
+///
+/// \param network Enum for the network the data is coming from, see <code>AttributionNetwork</code> for supported
+/// networks.
+///
+/// \param networkUserId User Id that should be sent to the network. Default is the current App User Id.
+///
++ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network forNetworkUserId:(NSString * _Nullable)networkUserId SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
+@end
+
+@interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
 - (void)getVirtualCurrenciesWithCompletion:(void (^ _Nonnull)(RCVirtualCurrencies * _Nullable, NSError * _Nullable))completion;
 @property (nonatomic, readonly, strong) RCVirtualCurrencies * _Nullable cachedVirtualCurrencies;
 - (void)invalidateVirtualCurrenciesCache;
+- (void)spendVirtualCurrenciesWithAmounts:(NSDictionary<NSString *, NSNumber *> * _Nonnull)amounts reference:(NSString * _Nullable)reference completion:(void (^ _Nonnull)(RCVirtualCurrencies * _Nullable, NSError * _Nullable))completion;
+@end
+
+@interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
+- (void)multiSeatDataSharingConsentEligibilityForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct completion:(void (^ _Nonnull)(RCMultiSeatDataSharingConsentEligibility * _Nullable, NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3) SWIFT_AVAILABILITY(ios,introduced=27.3);
+- (void)multiSeatDataSharingConsentEligibilityForPackage:(RCPackage * _Nonnull)package completion:(void (^ _Nonnull)(RCMultiSeatDataSharingConsentEligibility * _Nullable, NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3) SWIFT_AVAILABILITY(ios,introduced=27.3);
+- (void)presentMultiSeatInvitationSheetForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+- (void)presentMultiSeatInvitationSheetForPackage:(RCPackage * _Nonnull)package fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+- (void)presentMultiSeatDataSharingConsentSheetForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+- (void)presentMultiSeatDataSharingConsentSheetForPackage:(RCPackage * _Nonnull)package fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
 @end
 
 @interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
@@ -3509,34 +3837,7 @@ SWIFT_AVAILABILITY(visionos,introduced=2.0) SWIFT_AVAILABILITY(watchos,introduce
 @end
 
 @interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
-/// Enable debug logging. Useful for debugging issues with the lovely team @RevenueCat.
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class) BOOL debugLogsEnabled SWIFT_DEPRECATED_MSG("use Purchases.logLevel instead");)
-+ (BOOL)debugLogsEnabled SWIFT_WARN_UNUSED_RESULT;
-+ (void)setDebugLogsEnabled:(BOOL)newValue;
-/// Deprecated
-@property (nonatomic) BOOL allowSharingAppStoreAccount SWIFT_DEPRECATED_MSG("\n    Configure behavior through the RevenueCat dashboard instead. If you have configured the \"Legacy\" restore\n    behavior in the [RevenueCat Dashboard](app.revenuecat.com) and are currently setting this to `true`, keep\n    this setting active.\n    ");
-/// Deprecated. Where responsibility for completing purchase transactions lies.
-@property (nonatomic) BOOL finishTransactions SWIFT_DEPRECATED_MSG("Use ``purchasesAreCompletedBy`` instead.");
-/// Deprecated
-+ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
-/// Send your attribution data to RevenueCat so you can track the revenue generated by your different campaigns.
-/// <h4>Related articles</h4>
-/// <ul>
-///   <li>
-///     <a href="https://docs.revenuecat.com/docs/attribution">Attribution</a>
-///   </li>
-/// </ul>
-/// \param data Dictionary provided by the network.
-///
-/// \param network Enum for the network the data is coming from, see <code>AttributionNetwork</code> for supported
-/// networks.
-///
-/// \param networkUserId User Id that should be sent to the network. Default is the current App User Id.
-///
-+ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network forNetworkUserId:(NSString * _Nullable)networkUserId SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
-@end
-
-@interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
+@property (nonatomic, readonly, strong) RCPurchasesAuthentication * _Nonnull authentication;
 - (void)logIn:(NSString * _Nonnull)appUserID completion:(void (^ _Nonnull)(RCCustomerInfo * _Nullable, BOOL, NSError * _Nullable))completion;
 - (void)logIn:(NSString * _Nonnull)appUserID completionHandler:(void (^ _Nonnull)(RCCustomerInfo * _Nullable, BOOL, NSError * _Nullable))completionHandler;
 - (void)logOutWithCompletion:(void (^ _Nullable)(RCCustomerInfo * _Nullable, NSError * _Nullable))completion;
@@ -3710,7 +4011,7 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class) BOOL debugLogsEnabled SWIFT_DE
 /// use <code>Purchases/checkPromotionalDiscountEligibility(forProductDiscount:product:completion:)</code>.
 /// note:
 /// Subscription groups are automatically collected for determining eligibility. If RevenueCat can’t
-/// definitively compute the eligibilty, most likely because of missing group information, it will return
+/// definitively compute the eligibility, most likely because of missing group information, it will return
 /// <code>IntroEligibilityStatus/unknown</code>. The best course of action on unknown status is to display the non-intro
 /// pricing, to not create a misleading situation. To avoid this, make sure you are testing with the latest
 /// version of iOS so that the subscription group can be collected by the SDK.
@@ -3835,7 +4136,9 @@ SWIFT_PROTOCOL_NAMED("PurchasesDelegate")
 /// objc: purchases:receivedUpdatedCustomerInfo:
 - (void)purchases:(RCPurchases * _Nonnull)purchases didReceiveUpdatedPurchaserInfo:(RCCustomerInfo * _Nonnull)purchaserInfo SWIFT_AVAILABILITY(watchos,obsoleted=1) SWIFT_AVAILABILITY(tvos,obsoleted=1) SWIFT_AVAILABILITY(macos,obsoleted=1) SWIFT_AVAILABILITY(ios,obsoleted=1);
 /// Called whenever <code>Purchases</code> receives updated customer info. This may happen periodically
-/// throughout the life of the app if new information becomes available (e.g. UIApplicationDidBecomeActive).*
+/// throughout the life of the app if new information becomes available (e.g. UIApplicationDidBecomeActive).
+/// It is also called when a promotional entitlement expires according to the device clock, with the
+/// cached <code>CustomerInfo</code> re-evaluated so that the entitlement is no longer active.
 /// \param purchases Related <code>Purchases</code> object
 ///
 /// \param customerInfo Updated <code>CustomerInfo</code>
@@ -3908,6 +4211,13 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong, getter=defau
 /// throws:
 /// <code>PurchasesDiagnostics/Error</code> if any step fails
 - (void)testSDKHealthWithCompletion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_DEPRECATED_MSG("\n    Use the `PurchasesDiagnostics.shared.checkSDKHealth()` method instead.\n    ");
+@end
+
+/// RevenueCatUI implements this so <code>Purchases</code> can invoke it without importing that module.
+SWIFT_PROTOCOL("_TtP10RevenueCat30PurchasesPostConfigurationStep_")
+@protocol PurchasesPostConfigurationStep <NSObject>
+/// Called after <code>Purchases/shared</code> has been set by <code>Purchases/configure(withAPIKey:)</code>.
++ (void)purchasesDidConfigure;
 @end
 
 /// A type that can parse Apple receipts from a device.
@@ -3990,6 +4300,10 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly, strong) RCRevocation
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
 
+SWIFT_CLASS("_TtC10RevenueCat31SpendVirtualCurrenciesOperation")
+@interface SpendVirtualCurrenciesOperation : NetworkOperation
+@end
+
 /// Enum of supported stores
 typedef SWIFT_ENUM_NAMED(NSInteger, RCStore, "Store", open) {
 /// For entitlements granted via Apple App Store.
@@ -4016,6 +4330,10 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCStore, "Store", open) {
   RCTestStore SWIFT_COMPILE_NAME("testStore") = 10,
 /// For entitlements granted via the Galaxy Store.
   RCGalaxy SWIFT_COMPILE_NAME("galaxy") = 11,
+/// For entitlements granted via Roku.
+  RCRoku SWIFT_COMPILE_NAME("roku") = 12,
+/// For entitlements granted via PayPal.
+  RCPayPal SWIFT_COMPILE_NAME("payPal") = 13,
 };
 
 SWIFT_CLASS("_TtC10RevenueCat16StoreKit1Wrapper")
@@ -4120,7 +4438,8 @@ SWIFT_CLASS_NAMED("StoreProduct")
 @property (nonatomic, readonly, strong) RCStoreProductDiscount * _Nullable introductoryDiscount;
 @property (nonatomic, readonly, copy) NSArray<RCStoreProductDiscount *> * _Nonnull discounts;
 @property (nonatomic, readonly, strong) RCInstallmentsInfo * _Nullable installmentsInfo SWIFT_AVAILABILITY(visionos,introduced=26.4) SWIFT_AVAILABILITY(macos,introduced=26.4) SWIFT_AVAILABILITY(watchos,introduced=26.4) SWIFT_AVAILABILITY(tvos,introduced=26.4) SWIFT_AVAILABILITY(ios,introduced=26.4);
-@property (nonatomic, readonly, copy) NSString * _Nonnull id;
+@property (nonatomic, readonly, strong) RCMultiSeatTieredPricing * _Nullable multiSeatTieredPricing SWIFT_AVAILABILITY(visionos,introduced=27.3) SWIFT_AVAILABILITY(watchos,introduced=27.3) SWIFT_AVAILABILITY(tvos,introduced=27.3) SWIFT_AVAILABILITY(macos,introduced=27.3) SWIFT_AVAILABILITY(ios,introduced=27.3);
+@property (nonatomic, readonly) BOOL supportsMultiSeatPurchase SWIFT_AVAILABILITY(visionos,introduced=27.3) SWIFT_AVAILABILITY(watchos,introduced=27.3) SWIFT_AVAILABILITY(tvos,introduced=27.3) SWIFT_AVAILABILITY(macos,introduced=27.3) SWIFT_AVAILABILITY(ios,introduced=27.3);
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
 + (nonnull instancetype)new SWIFT_UNAVAILABLE_MSG("-init is unavailable");
 @end
@@ -4173,7 +4492,6 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCStoreProductType, "ProductType", open) {
 @property (nonatomic, readonly, strong) SKProduct * _Nullable sk1Product;
 @end
 
-@class NSDecimalNumber;
 @interface RCStoreProduct (SWIFT_EXTENSION(RevenueCat))
 /// The decimal representation of the cost of the product, in local currency.
 /// For a string representation of the price to display to customers, use <code>localizedPriceString</code>.
@@ -4193,21 +4511,29 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCStoreProductType, "ProductType", open) {
 /// </ul>
 @property (nonatomic, readonly, strong) NSDecimalNumber * _Nonnull price;
 /// Calculates the price of this subscription product per day.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
 @property (nonatomic, readonly, strong) NSDecimalNumber * _Nullable pricePerDay SWIFT_AVAILABILITY(watchos,introduced=6.2) SWIFT_AVAILABILITY(tvos,introduced=11.2) SWIFT_AVAILABILITY(macos,introduced=10.13.2) SWIFT_AVAILABILITY(ios,introduced=11.2);
 /// Calculates the price of this subscription product per week.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
 @property (nonatomic, readonly, strong) NSDecimalNumber * _Nullable pricePerWeek SWIFT_AVAILABILITY(watchos,introduced=6.2) SWIFT_AVAILABILITY(tvos,introduced=11.2) SWIFT_AVAILABILITY(macos,introduced=10.13.2) SWIFT_AVAILABILITY(ios,introduced=11.2);
 /// Calculates the price of this subscription product per month.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
 @property (nonatomic, readonly, strong) NSDecimalNumber * _Nullable pricePerMonth SWIFT_AVAILABILITY(watchos,introduced=6.2) SWIFT_AVAILABILITY(tvos,introduced=11.2) SWIFT_AVAILABILITY(macos,introduced=10.13.2) SWIFT_AVAILABILITY(ios,introduced=11.2);
 /// Calculates the price of this subscription product per year.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
@@ -4334,21 +4660,29 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCDiscountType, "DiscountType", open) {
 
 @interface RCStoreProductDiscount (SWIFT_EXTENSION(RevenueCat))
 /// Calculates the approximate price of this subscription product per day.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
 @property (nonatomic, readonly, strong) NSDecimalNumber * _Nullable pricePerDay SWIFT_AVAILABILITY(watchos,introduced=6.2) SWIFT_AVAILABILITY(tvos,introduced=11.2) SWIFT_AVAILABILITY(macos,introduced=10.13.2) SWIFT_AVAILABILITY(ios,introduced=11.2);
 /// Calculates the approximate price of this subscription product per week.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
 @property (nonatomic, readonly, strong) NSDecimalNumber * _Nullable pricePerWeek SWIFT_AVAILABILITY(watchos,introduced=6.2) SWIFT_AVAILABILITY(tvos,introduced=11.2) SWIFT_AVAILABILITY(macos,introduced=10.13.2) SWIFT_AVAILABILITY(ios,introduced=11.2);
 /// Calculates the approximate price of this subscription product per month.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
 @property (nonatomic, readonly, strong) NSDecimalNumber * _Nullable pricePerMonth SWIFT_AVAILABILITY(watchos,introduced=6.2) SWIFT_AVAILABILITY(tvos,introduced=11.2) SWIFT_AVAILABILITY(macos,introduced=10.13.2) SWIFT_AVAILABILITY(ios,introduced=11.2);
 /// Calculates the approximate price of this subscription product per year.
+/// note:
+/// Uses two fraction digits to preserve this API’s historical behavior.
 ///
 /// returns:
 /// <code>nil</code> if the product is not a subscription.
@@ -4434,7 +4768,7 @@ SWIFT_CLASS_NAMED("SubscriptionInfo")
 @property (nonatomic, readonly) enum RCStore store;
 /// Whether or not the purchase was made in sandbox mode.
 @property (nonatomic, readonly) BOOL isSandbox;
-/// Date when RevenueCat detected that auto-renewal was turned off for this subsription.
+/// Date when RevenueCat detected that auto-renewal was turned off for this subscription.
 /// Note the subscription may still be active, check the <code>expiresDate</code> attribute.
 @property (nonatomic, readonly, copy) NSDate * _Nullable unsubscribeDetectedAt;
 /// Date when RevenueCat detected any billing issues with this subscription.
@@ -4454,6 +4788,10 @@ SWIFT_CLASS_NAMED("SubscriptionInfo")
 ///   </li>
 ///   <li>
 ///     <code>PurchaseOwnershipType/familyShared</code>: The Customer has access to the product via their family.
+///   </li>
+///   <li>
+///     <code>PurchaseOwnershipType/assigned</code>: The Customer has been assigned access to this product
+///     through an organization.
 ///   </li>
 /// </ul>
 @property (nonatomic, readonly) enum RCPurchaseOwnershipType ownershipType;
@@ -4527,6 +4865,14 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCSubscriptionPeriodUnit, "Unit", open) {
 
 @interface RCSubscriptionPeriod (SWIFT_EXTENSION(RevenueCat))
 @property (nonatomic, readonly, copy) NSString * _Nonnull debugDescription;
+@end
+
+SWIFT_CLASS("_TtC10RevenueCat19TokenLogInOperation")
+@interface TokenLogInOperation : CacheableNetworkOperation
+@end
+
+SWIFT_CLASS("_TtC10RevenueCat24TokenRevocationOperation")
+@interface TokenRevocationOperation : CacheableNetworkOperation
 @end
 
 SWIFT_CLASS("_TtC10RevenueCat20TrackingManagerProxy")

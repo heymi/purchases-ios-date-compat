@@ -111,6 +111,7 @@ struct ShapeModifier: ViewModifier {
     var border: BorderInfo?
     var shape: Shape
     var background: BackgroundStyle?
+    var clipInset: CGFloat
     var uiConfigProvider: UIConfigProvider?
 
     @Environment(\.colorScheme) var colorScheme
@@ -118,11 +119,13 @@ struct ShapeModifier: ViewModifier {
     init(border: BorderInfo?,
          shape: Shape?,
          background: BackgroundStyle?,
+         clipInset: CGFloat = 0,
          uiConfigProvider: UIConfigProvider?
     ) {
         self.border = border
         self.shape = shape ?? .rectangle(nil)
         self.background = background
+        self.clipInset = clipInset
         self.uiConfigProvider = uiConfigProvider
     }
 
@@ -131,16 +134,17 @@ struct ShapeModifier: ViewModifier {
         switch self.shape {
         case .circle, .pill, .rectangle:
             if let shape = self.shape.toInsettableShape() {
+                let effectiveClipInset = self.border?.width ?? self.clipInset
                 content
                     .backgroundStyle(background)
                 // We want to clip only in case there is a non-Rectangle shape
                 // or if there's a border
-                    .applyIf(!shape.isRectangle() || border != nil) { view in
+                    .applyIf(!shape.isRectangle() || border != nil || clipInset > 0) { view in
                         view
                             .clipShape(
                                 // Adding inset to clip contents within the border
                                 // Mainly to handle transparent borders not showing content
-                                shape.inset(by: border?.width ?? 0 / 2)
+                                shape.inset(by: effectiveClipInset)
                             )
                     }
                 // Place border on top of content
@@ -346,6 +350,55 @@ private extension InsettableShape {
     }
 }
 
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+extension ShapeModifier.RadiusInfo {
+
+    /// An infinite radius marks a corner as round as a pill's: half the shorter side, known only when drawn.
+    static let pillCorner: Double = .infinity
+
+    var hasPillCorner: Bool {
+        [self.topLeft, self.topRight, self.bottomLeft, self.bottomRight].contains { $0?.isInfinite == true }
+    }
+
+}
+
+/// A rounded rectangle whose `RadiusInfo.pillCorner` corners get half the shorter side of the rect it is drawn in.
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+struct PillCornerRectangle: InsettableShape {
+
+    var radiusInfo: ShapeModifier.RadiusInfo
+    var insetAmount: CGFloat = 0
+
+    /// The radii for a shape of `size`, before the inset. Without a size, pill corners stay infinite.
+    func radii(in size: CGSize?) -> (topLeft: CGFloat, topRight: CGFloat, bottomLeft: CGFloat, bottomRight: CGFloat) {
+        let pill = size.map { min($0.width, $0.height) / 2 } ?? .infinity
+        func resolve(_ radius: Double?) -> CGFloat {
+            guard let radius else { return 0 }
+            return radius.isInfinite ? pill : CGFloat(radius)
+        }
+        return (resolve(self.radiusInfo.topLeft), resolve(self.radiusInfo.topRight),
+                resolve(self.radiusInfo.bottomLeft), resolve(self.radiusInfo.bottomRight))
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let radii = self.radii(in: rect.size)
+        return BackportedUnevenRoundedRectangle(
+            topLeft: radii.topLeft,
+            topRight: radii.topRight,
+            bottomLeft: radii.bottomLeft,
+            bottomRight: radii.bottomRight,
+            insetAmount: self.insetAmount
+        ).path(in: rect)
+    }
+
+    func inset(by amount: CGFloat) -> PillCornerRectangle {
+        var shape = self
+        shape.insetAmount += amount
+        return shape
+    }
+
+}
+
 // Substitute for UnevenRoundedRectangle which is only available on iOS 16+
 private struct BackportedUnevenRoundedRectangle: InsettableShape {
     var topLeft: CGFloat
@@ -417,6 +470,7 @@ extension View {
         border: ShapeModifier.BorderInfo?,
         shape: ShapeModifier.Shape?,
         background: BackgroundStyle? = nil,
+        clipInset: CGFloat = 0,
         uiConfigProvider: UIConfigProvider? = nil
     ) -> some View {
         self.modifier(
@@ -424,6 +478,7 @@ extension View {
                 border: border,
                 shape: shape,
                 background: background,
+                clipInset: clipInset,
                 uiConfigProvider: uiConfigProvider
             )
         )
@@ -457,6 +512,9 @@ extension ShapeModifier.Shape {
     }
 
     private func effectiveRectangleShape(radiusInfo: ShapeModifier.RadiusInfo?) -> AnyInsettableShape {
+        if let radiusInfo, radiusInfo.hasPillCorner {
+            return PillCornerRectangle(radiusInfo: radiusInfo).eraseToAnyInsettableShape()
+        }
         let topLeft = radiusInfo?.topLeft ?? 0
         let topRight = radiusInfo?.topRight ?? 0
         let bottomLeft = radiusInfo?.bottomLeft ?? 0

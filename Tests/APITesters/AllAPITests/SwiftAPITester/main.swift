@@ -18,6 +18,8 @@ func main() -> Int {
 
     checkAttributionNetworkEnums()
 
+    checkAuthenticationAPI()
+
     checkEntitlementInfoAPI()
     checkEntitlementInfoEnums()
     checkEntitlementInfosAPI()
@@ -34,6 +36,9 @@ func main() -> Int {
     checkPromotionalOfferAPI()
 
     checkPurchasesAPI()
+    #if os(iOS) || os(tvOS) || VISION_OS
+    checkUIApplicationSPIAPI()
+    #endif
 
     checkConfigurationAPI()
 
@@ -68,6 +73,10 @@ func main() -> Int {
 
     checkStorefrontAPI()
 
+    checkMultiSeatTieredPricingAPI()
+    checkMultiSeatPriceTierAPI()
+    checkMultiSeatDataSharingConsentEligibilityAPI()
+
     checkVerificationResultAPI()
 
     checkDangerousSettingsAPI()
@@ -75,6 +84,12 @@ func main() -> Int {
     checkAdRewardAPI()
     checkVirtualCurrencyRewardAPI()
     checkEntitlementRewardAPI()
+    checkConfiguredAdRewardsAPI()
+    checkAdRewardConfigurationAPI()
+    checkVirtualCurrencyRewardConfigurationAPI()
+    checkEntitlementRewardConfigurationAPI()
+
+    checkAdTrackerAPI()
 
     return 0
 }

@@ -36,6 +36,9 @@ struct CarouselComponentView: View {
     @Environment(\.screenCondition)
     private var screenCondition
 
+    @Environment(\.paywallWindowSize)
+    private var paywallWindowSize
+
     @Environment(\.colorScheme)
     private var colorScheme
 
@@ -46,58 +49,67 @@ struct CarouselComponentView: View {
     @Environment(\.componentInteractionLogger)
     private var componentInteractionLogger
 
+    @Environment(\.paywallProposesFillHeight)
+    private var parentProposesFillHeight
+
     let viewModel: CarouselComponentViewModel
     let onDismiss: () -> Void
 
-    @State private var carouselHeight: CGFloat = 0
+    @State private var carouselWidth: CGFloat = 0
 
     var body: some View {
+        let isEligibleForIntroOffer = self.introOfferEligibilityContext.isEligible(
+            package: self.packageContext.package
+        )
+        let isEligibleForPromoOffer = self.paywallPromoOfferCache.isMostLikelyEligible(
+            for: self.packageContext.package
+        )
         viewModel.styles(
             state: self.componentViewState,
             condition: self.screenCondition,
-            isEligibleForIntroOffer: self.introOfferEligibilityContext.isEligible(
-                package: self.packageContext.package
-            ),
-            isEligibleForPromoOffer: self.paywallPromoOfferCache.isMostLikelyEligible(
-                for: self.packageContext.package
-            ),
+            isEligibleForIntroOffer: isEligibleForIntroOffer,
+            isEligibleForPromoOffer: isEligibleForPromoOffer,
             selectedPackageId: self.selectedPackageId,
             customVariables: self.customVariables,
+            windowSize: self.paywallWindowSize,
             colorScheme: colorScheme
         ) { style in
             if style.visible {
-                GeometryReader { reader in
-                    CarouselView(
-                        width: reader.size.width,
-                        pageAlignment: style.pageAlignment,
-                        pages: self.viewModel.pageStackViewModels.map({ stackViewModel in
-                            StackComponentView(
-                                viewModel: stackViewModel,
-                                onDismiss: self.onDismiss
-                            )
-                        }),
-                        initialIndex: style.initialPageIndex,
-                        loop: style.loop,
-                        spacing: style.pageSpacing,
-                        cardWidth: reader.size.width - (style.pagePeek * 2) - (style.pageSpacing * 2),
-                        pageControl: style.pageControl,
-                        msTimePerSlide: style.autoAdvance?.msTimePerPage,
-                        msTransitionTime: style.autoAdvance?.msTransitionTime,
-                        autoAdvanceTransitionType: style.autoAdvance?.transitionType,
-                        onUserInitiatedPageIndexChange: { originPageIndex, destinationPageIndex in
-                            self.trackCarouselComponentInteraction(
-                                originPageIndex: originPageIndex,
-                                destinationPageIndex: destinationPageIndex,
-                                defaultPageIndex: style.initialPageIndex
-                            )
-                        }
-                    ).clipped()
-                }
-                // Need to set height since geometry reader has no intrinsic height
-                .frame(height: carouselHeight)
-                .onPreferenceChange(HeightPreferenceKey.self) { newHeight in
-                    self.carouselHeight = newHeight
-                }
+                CarouselView(
+                    width: self.carouselWidth,
+                    pageAlignment: style.pageAlignment,
+                    pages: self.viewModel.pageStackViewModels.map({ stackViewModel in
+                        StackComponentView(
+                            viewModel: stackViewModel,
+                            onDismiss: self.onDismiss
+                        )
+                    }),
+                    initialIndex: self.viewModel.startPageIndex(initialPageIndex: style.initialPageIndex),
+                    loop: style.loop,
+                    spacing: style.pageSpacing,
+                    cardWidth: max(0, self.carouselWidth - (style.pagePeek * 2) - (style.pageSpacing * 2)),
+                    pageControl: style.pageControl,
+                    msTimePerSlide: style.autoAdvance?.msTimePerPage,
+                    msTransitionTime: style.autoAdvance?.msTransitionTime,
+                    autoAdvanceTransitionType: style.autoAdvance?.transitionType,
+                    onPageIndexChange: { pageIndex in
+                        self.viewModel.lastVisiblePageIndex = pageIndex
+                    },
+                    onUserInitiatedPageIndexChange: { originPageIndex, destinationPageIndex in
+                        self.trackCarouselComponentInteraction(
+                            originPageIndex: originPageIndex,
+                            destinationPageIndex: destinationPageIndex,
+                            defaultPageIndex: style.initialPageIndex
+                        )
+                    }
+                )
+                .clipped()
+                // Let a Fill carousel shrink during ViewThatFits' ideal-size check. Its pages
+                // receive the available height when placed, so their own feature lists can scroll.
+                .frame(idealHeight: style.size.height.isFill && self.parentProposesFillHeight ? 0 : nil)
+                .fixedSize(horizontal: false, vertical: !style.size.height.isFill)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .onWidthChange { self.carouselWidth = $0 }
                 #if DEBUG
                 .onAppear {
                     self.viewModel.onViewAppear?()
@@ -116,6 +128,21 @@ struct CarouselComponentView: View {
                        uiConfigProvider: self.viewModel.uiConfigProvider)
                 .shadow(shadow: style.shadow, shape: style.shape?.toInsettableShape())
                 .padding(style.margin)
+                .redactedWhileOfferEligibilityLoads(
+                    self.viewModel,
+                    isEligibleForIntroOffer: isEligibleForIntroOffer,
+                    isEligibleForPromoOffer: isEligibleForPromoOffer
+                ) { intro, promo in
+                    self.viewModel.visible(
+                        state: self.componentViewState,
+                        condition: self.screenCondition,
+                        isEligibleForIntroOffer: intro,
+                        isEligibleForPromoOffer: promo,
+                        selectedPackageId: self.selectedPackageId,
+                        customVariables: self.customVariables,
+                        windowSize: self.paywallWindowSize
+                    )
+                }
             }
         }
     }
@@ -141,13 +168,6 @@ struct CarouselComponentView: View {
 
 }
 
-struct HeightPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
 /// A wrapper to give each page copy a stable, unique identity.
 private struct CarouselItem<Content: View>: Identifiable {
     let id: Int
@@ -157,6 +177,12 @@ private struct CarouselItem<Content: View>: Identifiable {
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 private struct CarouselView<Content: View>: View {
     // MARK: - Configuration
+
+    @Environment(\.carouselState)
+    private var ancestorCarouselState
+
+    @Environment(\.isPaywallPageActive)
+    private var isPaywallPageActive
 
     private let pageAlignment: VerticalAlignment
     private let width: CGFloat
@@ -168,6 +194,7 @@ private struct CarouselView<Content: View>: View {
 
     private let pageControl: DisplayablePageControl?
 
+    private let onPageIndexChange: ((Int) -> Void)?
     private let onUserInitiatedPageIndexChange: ((Int, Int) -> Void)?
 
     /// Optional auto-play timings (in milliseconds).
@@ -220,6 +247,7 @@ private struct CarouselView<Content: View>: View {
         msTimePerSlide: Int?,
         msTransitionTime: Int?,
         autoAdvanceTransitionType: PaywallComponent.CarouselComponent.AutoAdvanceTransitionType?,
+        onPageIndexChange: ((Int) -> Void)? = nil,
         onUserInitiatedPageIndexChange: ((Int, Int) -> Void)? = nil
     ) {
         self.width = width
@@ -230,6 +258,7 @@ private struct CarouselView<Content: View>: View {
         self.spacing = spacing
         self.cardWidth = cardWidth
         self.pageControl = pageControl
+        self.onPageIndexChange = onPageIndexChange
         self.onUserInitiatedPageIndexChange = onUserInitiatedPageIndexChange
         self.msTimePerSlide = msTimePerSlide
         self.msTransitionTime = msTransitionTime
@@ -274,7 +303,7 @@ private struct CarouselView<Content: View>: View {
                         .environment(\.carouselState, CarouselState(
                             activeIndex: index,
                             pageIndex: pageIndex,
-                            originalCount: originalCount
+                            ancestorDistanceFromActive: self.ancestorCarouselState?.distanceFromActive ?? 0
                         ))
                         // ensure rendering doesn't need to wait on size calculations as the item
                         // attempts to enter the view
@@ -296,14 +325,14 @@ private struct CarouselView<Content: View>: View {
             .background(
                 ScrollViewGestureCoordinator(
                     translation: $translation,
-                    onDragEnded: { translationX in
+                    onDragEnded: { translationX, velocityX in
                         guard abs(translationX) > 0 else {
                             self.translation = 0
                             return
                         }
 
                         self.dragOffset = translationX
-                        handleDragEnd(translation: translationX)
+                        handleDragEnd(translation: translationX, velocity: velocityX)
                         self.translation = 0
                     },
                     onDragStarted: {
@@ -323,7 +352,7 @@ private struct CarouselView<Content: View>: View {
                     }
                     .onEnded { value in
                         self.dragOffset = value.translation.width
-                        handleDragEnd(translation: value.translation.width)
+                        handleDragEnd(translation: value.translation.width, velocity: value.velocity.width)
                     }
             )
             #endif
@@ -344,22 +373,21 @@ private struct CarouselView<Content: View>: View {
                 )
             }
         }
-        .background(GeometryReader { geo in
-            Color.clear.preference(key: HeightPreferenceKey.self, value: geo.size.height)
-        })
         .onAppear {
             setupData()
-            startAutoPlayIfNeeded()
+            self.updateAutoPlay(isActive: self.isPaywallPageActive)
 
             DispatchQueue.main.async {
                 self.isInitialized = true
             }
         }
-        .onDisappear {
-            // Stop the timer if view disappears
-            autoTimer?.invalidate()
-            autoTimer = nil
+        .onChangeOf(self.index) { newIndex in
+            guard self.originalCount > 0 else { return }
+
+            self.onPageIndexChange?(self.loop ? newIndex % self.originalCount : newIndex)
         }
+        .onChangeOf(self.isPaywallPageActive, perform: self.updateAutoPlay(isActive:))
+        .onDisappear { self.updateAutoPlay(isActive: false) }
     }
 
     // MARK: - Setup
@@ -413,22 +441,24 @@ private struct CarouselView<Content: View>: View {
         return TimeInterval(msTransitionTime) / 1000
     }
 
-    private func startAutoPlayIfNeeded() {
+    private func updateAutoPlay(isActive: Bool) {
+        autoTimer?.invalidate()
+        autoTimer = nil
+        opacity = 1
         guard
+            isActive,
             let autoPlayTimerDuration,
             let msTransitionTime,
             let fadeDuration
         else { return }
 
-        autoTimer?.invalidate()
-
         autoTimer = Timer.scheduledTimer(
             withTimeInterval: autoPlayTimerDuration,
             repeats: true
-        ) { _ in
+        ) { timer in
             guard !isPaused else {
                 // If paused, check if 10 seconds have passed
-                if let pauseEndDate = pauseEndDate, Date() >= pauseEndDate {
+                if let pauseEndDate = pauseEndDate, Date().timeIntervalSinceReferenceDate >= pauseEndDate.timeIntervalSinceReferenceDate {
                     isPaused = false // Resume auto-play
                 }
                 return
@@ -442,6 +472,7 @@ private struct CarouselView<Content: View>: View {
                 }
 
                 DispatchQueue.main.asyncAfter(deadline: .now() + fadeDuration) {
+                    guard timer.isValid else { return }
                     index = (index + 1) % data.count
                     if loop {
                         expandDataIfNeeded()
@@ -478,8 +509,7 @@ private struct CarouselView<Content: View>: View {
 
     // MARK: - Drag Handling
 
-    private func handleDragEnd(translation: CGFloat) {
-        let threshold = cardWidth * 0.2
+    private func handleDragEnd(translation: CGFloat, velocity: CGFloat) {
         let originalPageIndexBefore: Int? = self.originalCount > 0
             ? (self.loop ? self.index % self.originalCount : self.index)
             : nil
@@ -487,13 +517,14 @@ private struct CarouselView<Content: View>: View {
         withAnimation(.easeInOut(duration: 0.25)) {
             self.dragOffset = 0
 
-            if translation < -threshold {
-                // Swipe left => next
-                index += 1
-            } else if translation > threshold {
-                // Swipe right => prev
-                index -= 1
-            }
+            index = CarouselPaging.targetIndex(
+                start: index,
+                dragOffset: translation,
+                velocity: velocity,
+                pageWidth: cardWidth + spacing,
+                count: data.count,
+                loop: loop
+            )
 
             if loop {
                 expandDataIfNeeded()
@@ -508,7 +539,7 @@ private struct CarouselView<Content: View>: View {
         pauseAutoPlay(for: 10)
 
         // `onUserInitiatedPageIndexChange` is only invoked from here so timer-driven auto-advance does not emit
-        // paywall_component_interacted events (see `startAutoPlayIfNeeded`).
+        // paywall_component_interacted events.
         guard self.isInitialized,
               let originalPageIndexBefore,
               self.originalCount > 0 else { return }
@@ -533,7 +564,7 @@ private struct CarouselView<Content: View>: View {
 
         // Restart auto-play after `seconds` seconds
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
-            if Date() >= self.pauseEndDate! {
+            if Date().timeIntervalSinceReferenceDate >= self.pauseEndDate!.timeIntervalSinceReferenceDate {
                 self.isPaused = false
             }
         }
@@ -590,6 +621,46 @@ private struct CarouselView<Content: View>: View {
         guard let lastID = data.last?.id else { return 0 }
         return lastID / originalCount
     }
+}
+
+enum CarouselPaging {
+
+    /// Release speed (pt/s) at or above which a release counts as a fling.
+    static let minFlingVelocity: CGFloat = 400
+
+    /// Fraction of a page a slow drag must exceed to move to the adjacent page.
+    static let snapPositionalThreshold: CGFloat = 0.5
+
+    /// Page to settle on after a drag. Negative `dragOffset`/`velocity` (pt, pt/s) move towards `start + 1`.
+    /// Mirrors Compose Pager: a fling picks the neighbour in the velocity direction, else the nearest page.
+    // swiftlint:disable:next function_parameter_count
+    static func targetIndex(
+        start: Int,
+        dragOffset: CGFloat,
+        velocity: CGFloat,
+        pageWidth: CGFloat,
+        count: Int,
+        loop: Bool
+    ) -> Int {
+        guard pageWidth > 0 else { return start }
+
+        var target: Int
+        if abs(velocity) >= minFlingVelocity {
+            let position = CGFloat(start) - dragOffset / pageWidth
+            target = velocity < 0 ? Int(position.rounded(.down)) + 1 : Int(position.rounded(.up)) - 1
+        } else if abs(dragOffset) > pageWidth * snapPositionalThreshold {
+            target = dragOffset < 0 ? start + 1 : start - 1
+        } else {
+            target = start
+        }
+
+        target = min(max(target, start - 1), start + 1)
+        if !loop {
+            target = min(max(target, 0), count - 1)
+        }
+        return target
+    }
+
 }
 
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)

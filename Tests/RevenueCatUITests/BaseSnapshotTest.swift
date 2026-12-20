@@ -74,7 +74,6 @@ class BaseSnapshotTest: TestCase {
         return PaywallView(
             configuration: .init(
                 offering: offering,
-                customerInfo: TestData.customerInfo,
                 mode: mode,
                 fonts: fonts,
                 introEligibility: introEligibility,
@@ -113,7 +112,7 @@ extension BaseSnapshotTest {
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 extension View {
 
-    /// Record snapshot for Emerge BYOS upload.
+    /// Record a snapshot for upload to the snapshot service.
     @MainActor
     func recordSnapshot(
         size: CGSize,

@@ -15,6 +15,9 @@ import Foundation
 @_spi(Internal) import RevenueCat
 import StoreKit
 import SwiftUI
+#if canImport(UIKit) && !os(watchOS)
+import UIKit
+#endif
 
 // swiftlint:disable missing_docs
 
@@ -58,12 +61,19 @@ import SwiftUI
 ///   - promotionalOffer: An optional `PromotionalOffer` to apply
 /// - Returns: A `PurchaseResultData` object containing the result of the purchase.
 /// - Throws: An error if the purchase flow fails or is cancelled.
+    @MainActor
     func purchase(
         product: StoreProduct,
         promotionalOffer: PromotionalOffer?
     ) async throws -> PurchaseResultData
 
+    @MainActor
     func purchase(package: Package) async throws -> PurchaseResultData
+
+    #if canImport(UIKit) && !os(watchOS)
+    @MainActor
+    func updatePresentationWindow(_ window: UIWindow?, reportedBy owner: AnyObject)
+    #endif
 
     func track(customerCenterEvent: any CustomerCenterEventType)
 
@@ -119,12 +129,14 @@ extension CustomerCenterPurchasesType {
     func changePlansSheetViewModifier(
         isPresented: Binding<Bool>,
         subscriptionGroupID: String?,
-        productIDs: [String]
+        productIDs: [String],
+        currentProductID: String?
     ) -> ChangePlansSheetViewModifier {
         ChangePlansSheetViewModifier(
             isPresented: isPresented,
             subscriptionGroupID: subscriptionGroupID,
-            productIDs: productIDs
+            productIDs: productIDs,
+            currentProductID: currentProductID
         )
     }
 }
@@ -138,15 +150,18 @@ extension CustomerCenterPurchasesType {
     let isPresented: Binding<Bool>
     let subscriptionGroupID: String?
     let productIDs: [String]
+    let currentProductID: String?
 
     @_spi(Internal) public init(
         isPresented: Binding<Bool>,
         subscriptionGroupID: String?,
-        productIDs: [String]
+        productIDs: [String],
+        currentProductID: String? = nil
     ) {
         self.isPresented = isPresented
         self.subscriptionGroupID = subscriptionGroupID
         self.productIDs = productIDs
+        self.currentProductID = currentProductID
     }
 
     @_spi(Internal) public func body(content: Content) -> some View {
@@ -158,11 +173,12 @@ extension CustomerCenterPurchasesType {
                 .sheet(isPresented: isPresented) {
                     if validAmountOfProducts {
                         SubscriptionStoreView(
-                            productIDs: productIDs
+                            productIDs: productIDs.filter { $0 != currentProductID }
                         )
                     } else if let subscriptionGroupID {
                         SubscriptionStoreView(
-                            groupID: subscriptionGroupID
+                            groupID: subscriptionGroupID,
+                            visibleRelationships: [.upgrade, .downgrade, .crossgrade]
                         )
                     }
                 }

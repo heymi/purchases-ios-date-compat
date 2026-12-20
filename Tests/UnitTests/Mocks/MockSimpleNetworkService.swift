@@ -18,23 +18,39 @@ class MockSimpleNetworkService: SimpleNetworkServiceType, @unchecked Sendable {
 
     let lock = NSLock()
     var invocations: [URL] = []
+    var timeouts: [TimeInterval?] = []
     var stubResponses: [Result<String, Error>] = []
+    var availabilityChecks: [URL] = []
+    var availabilityCheckTimeouts: [TimeInterval?] = []
+    /// Results for successive availability checks; checks past the end succeed.
+    var stubAvailabilityResults: [Result<Void, Error>] = []
 
-    func bytes(from url: URL) async throws -> AsyncThrowingStream<UInt8, Error> {
-        return try lock.withLock {
+    func downloadFile(from url: URL, timeout: TimeInterval?) async throws -> URL {
+        let response = try lock.withLock {
             let count = invocations.count
             self.invocations.append(url)
+            self.timeouts.append(timeout)
             switch stubResponses[count] {
             case .success(let data):
-                return AsyncThrowingStream { continuation in
-                    data.utf8
-                        .forEach { byte in
-                            continuation.yield(byte)
-                        }
-                    continuation.finish()
-                }
+                return data
             case .failure(let error):
                 throw error
+            }
+        }
+
+        let temporaryURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try Data(response.utf8).write(to: temporaryURL)
+        return temporaryURL
+    }
+
+    func checkAvailability(of url: URL, timeout: TimeInterval?) async throws {
+        try lock.withLock {
+            let count = availabilityChecks.count
+            self.availabilityChecks.append(url)
+            self.availabilityCheckTimeouts.append(timeout)
+            if count < stubAvailabilityResults.count {
+                try stubAvailabilityResults[count].get()
             }
         }
     }

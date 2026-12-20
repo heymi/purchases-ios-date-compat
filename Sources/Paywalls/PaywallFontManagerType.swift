@@ -32,8 +32,8 @@ struct SystemFontRegistry: FontRegistrar {
 
         if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &errorRef) {
             let error = errorRef?.takeUnretainedValue()
-            if Self.isAlreadyRegisteredError(error) {
-                // Font is already registered for the process; treat as success.
+            if Self.isRecoverableRegistrationError(error) {
+                // Font is already available to the process; treat as success.
                 return
             }
 
@@ -41,11 +41,24 @@ struct SystemFontRegistry: FontRegistrar {
         }
     }
 
-    static func isAlreadyRegisteredError(_ error: Error?) -> Bool {
+    /// Whether registration failed only because the face is already available to the process.
+    static func isRecoverableRegistrationError(_ error: Error?) -> Bool {
         guard let error = error else { return false }
+
         let nsError = error as NSError
-        return nsError.domain == (kCTFontManagerErrorDomain as String)
-            && nsError.code == CTFontManagerError.alreadyRegistered.rawValue
+        guard nsError.domain == (kCTFontManagerErrorDomain as String) else { return false }
+
+        switch nsError.code {
+        case CTFontManagerError.alreadyRegistered.rawValue:
+            // This exact file is already registered.
+            return true
+        case CTFontManagerError.duplicatedName.rawValue:
+            // Another file already provides a face with this name, e.g. one bundled
+            // through `UIAppFonts` or downloaded from a different URL.
+            return true
+        default:
+            return false
+        }
     }
 }
 
@@ -81,10 +94,19 @@ struct DefaultFontFileManager: FontsFileManaging {
 }
 
 protocol FontDownloadSession {
-    func data(from url: URL) async throws -> (Data, URLResponse)
+    /// - Parameter timeout: Seconds to wait for data before failing with `URLError.timedOut`, or `nil` for the
+    ///   session's default.
+    func data(from url: URL, timeout: TimeInterval?) async throws -> (Data, URLResponse)
 }
 
-extension URLSession: FontDownloadSession {}
+extension URLSession: FontDownloadSession {
+
+    func data(from url: URL, timeout: TimeInterval?) async throws -> (Data, URLResponse) {
+        guard let timeout else { return try await self.data(from: url) }
+        return try await self.data(for: URLRequest(url: url, timeoutInterval: timeout))
+    }
+
+}
 
 actor DefaultPaywallFontsManager: PaywallFontManagerType {
 
@@ -99,15 +121,18 @@ actor DefaultPaywallFontsManager: PaywallFontManagerType {
     private let fileManager: FontsFileManaging
     private let session: FontDownloadSession
     private let registrar: FontRegistrar
+    private let assetURLResolver: @Sendable (URL) async -> [URL]
 
     init(
         fileManager: FontsFileManaging = DefaultFontFileManager(),
         session: FontDownloadSession = URLSession.shared,
-        registrar: FontRegistrar = SystemFontRegistry()
+        registrar: FontRegistrar = SystemFontRegistry(),
+        assetURLResolver: @escaping @Sendable (URL) async -> [URL] = { await Purchases.paywallAssetDownloadURLs($0) }
     ) {
         self.fileManager = fileManager
         self.session = session
         self.registrar = registrar
+        self.assetURLResolver = assetURLResolver
         do {
             self.fontsDirectory = try DefaultPaywallFontsManager.fontsDirectory(fileManager: fileManager)
         } catch {
@@ -117,20 +142,13 @@ actor DefaultPaywallFontsManager: PaywallFontManagerType {
     }
 
     nonisolated func fontIsAlreadyInstalled(fontName: String, fontFamily: String?) -> Bool {
-        var availableFontNames: [String] = []
-        #if canImport(UIKit)
-        if let fontFamily = fontFamily {
-            availableFontNames = UIFont.fontNames(forFamilyName: fontFamily)
-        } else {
-            availableFontNames = UIFont.familyNames.flatMap {
-                UIFont.fontNames(forFamilyName: $0)
-            }
-        }
-        #elseif canImport(AppKit)
-        availableFontNames = NSFontManager.shared.availableFonts
-        #endif
+        guard !fontName.isEmpty else { return false }
 
-        return availableFontNames.contains(fontName)
+        if Self.fontFaceExists(named: fontName) {
+            return true
+        }
+
+        return Self.installedFontNames(inFamily: fontFamily).contains(fontName)
     }
 
     func installFont(_ font: DownloadableFont) async throws {
@@ -141,23 +159,7 @@ actor DefaultPaywallFontsManager: PaywallFontManagerType {
 
         if !fileManager.fileExists(atPath: destination.path) {
             Logger.verbose(Strings.paywalls.triggering_font_download(fontURL: remoteURL))
-            let (data, urlResponse) = try await session.data(from: remoteURL)
-
-            guard let httpResponse = urlResponse as? HTTPURLResponse else {
-                throw FontsManagerError.invalidResponse
-            }
-
-            let httpStatusCode = HTTPStatusCode(rawValue: httpResponse.statusCode)
-            guard httpStatusCode.isSuccessfulResponse else {
-                throw FontsManagerError.downloadError(httpStatusCode)
-            }
-
-            let expectedHash = font.hash
-            let actualHash = data.md5String
-            guard actualHash == expectedHash else {
-                throw FontsManagerError.hashValidationError(expected: expectedHash, actual: actualHash)
-            }
-
+            let data = try await self.downloadFont(font)
             try fileManager.write(data, to: destination)
             Logger.debug(Strings.paywalls.font_downloaded_sucessfully(name: font.name, fontURL: remoteURL))
         }
@@ -166,6 +168,63 @@ actor DefaultPaywallFontsManager: PaywallFontManagerType {
     }
 
     // MARK: - Private
+
+    private func downloadFont(_ font: DownloadableFont) async throws -> Data {
+        let candidates = await self.assetURLResolver(font.url)
+        return try await PaywallAssetFailover.performWithFailover(
+            original: font.url,
+            candidates: candidates,
+            attempt: { [self] url, timeout in try await self.downloadFont(font, from: url, timeout: timeout) }
+        )
+    }
+
+    private func downloadFont(_ font: DownloadableFont, from url: URL, timeout: TimeInterval?) async throws -> Data {
+        try Task.checkCancellation()
+        let (data, response) = try await self.session.data(from: url, timeout: timeout)
+        try Task.checkCancellation()
+        guard let response = response as? HTTPURLResponse else {
+            throw FontsManagerError.invalidResponse
+        }
+        let status = HTTPStatusCode(rawValue: response.statusCode)
+        guard status.isSuccessfulResponse else { throw FontsManagerError.downloadError(status) }
+        guard data.md5String == font.hash else {
+            throw FontsManagerError.hashValidationError(expected: font.hash, actual: data.md5String)
+        }
+        return data
+    }
+
+    /// Whether a font face with this name is already available to the process.
+    private static func fontFaceExists(named fontName: String) -> Bool {
+        #if canImport(UIKit)
+        guard let font = UIFont(name: fontName, size: 1) else { return false }
+        // `UIFont(name:)` also resolves family names, so confirm we matched the requested face.
+        return fontName.caseInsensitiveCompare(font.fontName) == .orderedSame
+            || fontName.caseInsensitiveCompare(font.familyName) == .orderedSame
+        #elseif canImport(AppKit)
+        guard let font = NSFont(name: fontName, size: 1) else { return false }
+        if fontName.caseInsensitiveCompare(font.fontName) == .orderedSame { return true }
+        guard let familyName = font.familyName else { return false }
+        return fontName.caseInsensitiveCompare(familyName) == .orderedSame
+        #else
+        return false
+        #endif
+    }
+
+    /// Names of the installed faces in `fontFamily`, or of every installed face when the
+    /// family is unknown to the system.
+    private static func installedFontNames(inFamily fontFamily: String?) -> [String] {
+        #if canImport(UIKit)
+        if let fontFamily = fontFamily {
+            let namesInFamily = UIFont.fontNames(forFamilyName: fontFamily)
+            if !namesInFamily.isEmpty { return namesInFamily }
+        }
+        return UIFont.familyNames.flatMap { UIFont.fontNames(forFamilyName: $0) }
+        #elseif canImport(AppKit)
+        return NSFontManager.shared.availableFonts
+        #else
+        return []
+        #endif
+    }
 
     private static func fontsDirectory(fileManager: FontsFileManaging) throws -> URL {
         let fontsDirectory = try fileManager

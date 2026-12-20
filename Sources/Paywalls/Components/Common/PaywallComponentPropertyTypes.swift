@@ -38,11 +38,42 @@ import Foundation
             self.heicLowRes = heicLowRes
         }
 
-        public let width: Int
-        public let height: Int
+        public private(set) var width: Int
+        public private(set) var height: Int
         public let original: URL
         public let heic: URL
         public let heicLowRes: URL
+
+        @IgnoreDecodeErrors<URL?> private var webpLowRes: URL?
+
+        /// The preferred low-resolution image to request on a cache miss.
+        @available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *)
+        public var placeholderURL: URL {
+            #if os(iOS)
+            guard let candidate = self.webpLowRes,
+                  candidate.isHTTPSWithHost else {
+                return self.heicLowRes
+            }
+
+            return candidate
+            #else
+            return self.heicLowRes
+            #endif
+        }
+
+        /// The previous placeholder to reuse only when it is already cached.
+        @available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *)
+        public var cachedAlternativeURL: URL? {
+            self.placeholderURL == self.heicLowRes ? nil : self.heicLowRes
+        }
+
+        /// Uses the video's display dimensions while preserving all source URLs.
+        public func resized(width: Int, height: Int) -> Self {
+            var result = self
+            result.width = width
+            result.height = height
+            return result
+        }
     }
 
     struct ThemeVideoUrls: Codable, Sendable, Hashable, Equatable {
@@ -411,25 +442,44 @@ import Foundation
 
     enum SizeConstraint: Codable, Sendable, Hashable {
 
-        case fit
-        case fill
+        // optional default size to show during loading and initial content size calculations
+        case fit(UInt?)
+        case fill(MinMax)
         case fixed(UInt)
 
         // Only used for button sheet for now
-        case relative(Double)
+        case relative(Double, MinMax = .null)
+
+        /// Preserves the existing `.fill` syntax while allowing constrained fill values.
+        public static var fill: Self { .fill(.null) }
+
+        public var isFill: Bool {
+            if case .fill = self {
+                return true
+            }
+
+            return false
+        }
 
         public func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
 
             switch self {
-            case .fit:
+            case let .fit(value):
                 try container.encode(SizeConstraintType.fit.rawValue, forKey: .type)
-            case .fill:
+                if let value {
+                    try container.encode(value, forKey: .default)
+                }
+            case let .fill(minMax):
                 try container.encode(SizeConstraintType.fill.rawValue, forKey: .type)
-            case .fixed(let value):
+                try container.encodeIfPresent(minMax.min, forKey: .min)
+                try container.encodeIfPresent(minMax.max, forKey: .max)
+            case let .fixed(value):
                 try container.encode(SizeConstraintType.fixed.rawValue, forKey: .type)
                 try container.encode(value, forKey: .value)
-            case .relative(let value):
+            case let .relative(value, minMax):
+                try container.encodeIfPresent(minMax.min, forKey: .min)
+                try container.encodeIfPresent(minMax.max, forKey: .max)
                 try container.encode(SizeConstraintType.relative.rawValue, forKey: .type)
                 try container.encode(value, forKey: .value)
             }
@@ -438,22 +488,25 @@ import Foundation
         public init(from decoder: Decoder) throws {
             do {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
+                let minMax = (try? MinMax(from: decoder)) ?? .null
                 let type = try container.decode(SizeConstraintType.self, forKey: .type)
 
                 switch type {
                 case .fit:
-                    self = .fit
+                    // Fit sizes content to its intrinsic size; min/max are intentionally not applied.
+                    let value = try container.decodeIfPresent(UInt.self, forKey: .default)
+                    self = .fit(value)
                 case .fill:
-                    self = .fill
+                    self = .fill(minMax)
                 case .fixed:
                     let value = try container.decode(UInt.self, forKey: .value)
                     self = .fixed(value)
                 case .relative:
                     let value = try container.decode(Double.self, forKey: .value)
-                    self = .relative(value)
+                    self = .relative(value, minMax)
                 }
             } catch {
-                self = .fit
+                self = .fit(nil)
             }
         }
 
@@ -462,7 +515,9 @@ import Foundation
 
             case type
             case value
-
+            case `default`
+            case min
+            case max
         }
 
         // swiftlint:disable:next nesting
@@ -473,6 +528,21 @@ import Foundation
             case fixed
             case relative
 
+        }
+
+        public static func == (lhs: SizeConstraint, rhs: SizeConstraint) -> Bool {
+            switch (lhs, rhs) {
+            case let (.fit(left), .fit(right)):
+                return left == right
+            case let (.fill(left), .fill(right)):
+                return left == right
+            case let (.fixed(left), .fixed(right)):
+                return left == right
+            case let (.relative(leftValue, leftMinMax), .relative(rightValue, rightMinMax)):
+                return leftValue == rightValue && leftMinMax == rightMinMax
+            default:
+                return false
+            }
         }
 
     }
@@ -655,4 +725,95 @@ import Foundation
 
     }
 
+    /// Liquid Glass drawn on a stack's `shape`.
+    struct GlassEffect: Codable, Sendable, Hashable, Equatable {
+
+        // swiftlint:disable:next nesting
+        @_spi(Internal) public enum Style: String, Codable, Sendable, Hashable, Equatable {
+            case regular
+            case clear
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.singleValueContainer()
+                let rawValue = try? container.decode(String.self)
+                // Unknown styles decode as `regular`, so new styles don't break older SDKs.
+                self = Style(rawValue: rawValue ?? "") ?? .regular
+            }
+        }
+
+        public let style: Style
+        public let tint: ColorScheme?
+
+        @_spi(Internal) public init(style: Style, tint: ColorScheme? = nil) {
+            self.style = style
+            self.tint = tint
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            // A missing style decodes as `regular`, like an unknown one.
+            self.style = try container.decodeIfPresent(Style.self, forKey: .style) ?? .regular
+            self.tint = Self.decodeSolidTint(from: container)
+        }
+
+        /// Only solid tints are supported. A gradient or invalid tint is dropped, and the glass is kept.
+        private static func decodeSolidTint(from container: KeyedDecodingContainer<CodingKeys>) -> ColorScheme? {
+            let tint: ColorScheme?
+            do {
+                tint = try container.decodeIfPresent(ColorScheme.self, forKey: .tint)
+            } catch {
+                Logger.warn(Strings.paywalls.invalid_glass_effect_tint(error))
+                return nil
+            }
+
+            guard let tint else { return nil }
+            guard Self.isSolid(tint.light), tint.dark.map(Self.isSolid) ?? true else {
+                Logger.warn(Strings.paywalls.glass_effect_tint_not_solid)
+                return nil
+            }
+            return tint
+        }
+
+        private static func isSolid(_ color: ColorInfo) -> Bool {
+            switch color {
+            case .hex, .alias:
+                return true
+            case .linear, .radial:
+                return false
+            }
+        }
+
+        // swiftlint:disable:next nesting
+        private enum CodingKeys: String, CodingKey {
+            case style
+            case tint
+        }
+
+    }
+
+}
+
+extension KeyedDecodingContainer {
+
+    /// A `glass_effect` that fails to decode becomes `nil` instead of failing the whole paywall.
+    /// Used by the synthesized `Decodable` of every component with an optional `GlassEffect`.
+    func decodeIfPresent(
+        _ type: PaywallComponent.GlassEffect.Type,
+        forKey key: Key
+    ) -> PaywallComponent.GlassEffect? {
+        return self.decode(IgnoreDecodeErrors<PaywallComponent.GlassEffect?>.self, forKey: key).wrappedValue
+    }
+
+}
+
+@_spi(Internal) public struct MinMax: Codable, Hashable, Sendable {
+    public let min: UInt?
+    public let max: UInt?
+
+    public init(min: UInt?, max: UInt?) {
+        self.min = min
+        self.max = max
+    }
+
+    public static let null = MinMax(min: nil, max: nil)
 }

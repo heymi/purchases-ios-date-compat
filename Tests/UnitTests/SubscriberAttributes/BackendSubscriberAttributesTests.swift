@@ -30,6 +30,7 @@ class BackendSubscriberAttributesTests: TestCase {
 
     private var dateProvider: MockDateProvider!
     private var mockETagManager: MockETagManager!
+    private var mockTokenManager: MockTokenManager!
     private var mockDiagnosticsTracker: DiagnosticsTrackerType?
 
     private static let apiKey = "the api key"
@@ -55,6 +56,7 @@ class BackendSubscriberAttributesTests: TestCase {
         storeKitVersion: .versionForTests,
         apiKey: BackendSubscriberAttributesTests.apiKey,
         responseVerificationMode: .disabled,
+        deviceIdentifierCollectionMode: .automatic,
         isAppBackgrounded: false,
         preferredLocalesProvider: .mock(locales: ["en-US"])
     )
@@ -67,9 +69,8 @@ class BackendSubscriberAttributesTests: TestCase {
 
         let config = BackendConfiguration(httpClient: self.mockHTTPClient,
                                           operationDispatcher: MockOperationDispatcher(),
-                                          operationQueue: MockBackend.QueueProvider.createBackendQueue(),
+                                          operationQueue: MockBackend.QueueProvider.createQueue(for: .default),
                                           diagnosticsQueue: MockBackend.QueueProvider.createDiagnosticsQueue(),
-                                          workflowsQueue: MockBackend.QueueProvider.createWorkflowsQueue(),
                                           systemInfo: self.systemInfo,
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: self.dateProvider)
@@ -105,7 +106,9 @@ class BackendSubscriberAttributesTests: TestCase {
                      postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                      observerMode: false,
                      originalPurchaseCompletedBy: .revenueCat,
-                     appUserID: self.appUserID) { _ in }
+                     sdkOriginated: false,
+                     appUserID: self.appUserID,
+                     containsAttributionData: false) { _ in }
 
         expect(self.mockHTTPClient.calls).toEventually(haveCount(1))
     }
@@ -125,7 +128,9 @@ class BackendSubscriberAttributesTests: TestCase {
                               postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                               observerMode: false,
                               originalPurchaseCompletedBy: nil,
-                              appUserID: self.appUserID) { _ in
+                              sdkOriginated: false,
+                              appUserID: self.appUserID,
+                              containsAttributionData: false) { _ in
                 completion()
             }
         }
@@ -153,7 +158,9 @@ class BackendSubscriberAttributesTests: TestCase {
                      postReceiptSource: .init(isRestore: false, initiationSource: .queue),
                      observerMode: false,
                      originalPurchaseCompletedBy: .revenueCat,
-                     appUserID: self.appUserID) {
+                     sdkOriginated: false,
+                     appUserID: self.appUserID,
+                     containsAttributionData: false) {
             receivedResult.value = $0
         }
 
@@ -178,7 +185,9 @@ class BackendSubscriberAttributesTests: TestCase {
                      postReceiptSource: .init(isRestore: false, initiationSource: .purchase),
                      observerMode: false,
                      originalPurchaseCompletedBy: .revenueCat,
-                     appUserID: self.appUserID) { _ in }
+                     sdkOriginated: false,
+                     appUserID: self.appUserID,
+                     containsAttributionData: false) { _ in }
 
         expect(self.mockHTTPClient.calls).toEventually(haveCount(1))
     }
@@ -222,7 +231,9 @@ class BackendSubscriberAttributesTests: TestCase {
                 postReceiptSource: .init(isRestore: false, initiationSource: .queue),
                 observerMode: false,
                 originalPurchaseCompletedBy: .revenueCat,
-                appUserID: self.appUserID
+                sdkOriginated: false,
+                appUserID: self.appUserID,
+                containsAttributionData: false
             ) { result in
                 completion(result.value)
             }
@@ -277,7 +288,9 @@ class BackendSubscriberAttributesTests: TestCase {
                 postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                 observerMode: false,
                 originalPurchaseCompletedBy: .revenueCat,
-                appUserID: self.appUserID
+                sdkOriginated: false,
+                appUserID: self.appUserID,
+                containsAttributionData: false
             ) { result in
                 completion(result.error)
             }
@@ -435,9 +448,8 @@ class BackendSubscriberAttributesTests: TestCase {
 
         let config = BackendConfiguration(httpClient: self.mockHTTPClient,
                                           operationDispatcher: MockOperationDispatcher(),
-                                          operationQueue: MockBackend.QueueProvider.createBackendQueue(),
+                                          operationQueue: MockBackend.QueueProvider.createQueue(for: .default),
                                           diagnosticsQueue: MockBackend.QueueProvider.createDiagnosticsQueue(),
-                                          workflowsQueue: MockBackend.QueueProvider.createWorkflowsQueue(),
                                           systemInfo: self.systemInfo,
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: dateProvider)
@@ -467,7 +479,9 @@ class BackendSubscriberAttributesTests: TestCase {
                              postReceiptSource: .init(isRestore: false, initiationSource: .purchase),
                              observerMode: false,
                              originalPurchaseCompletedBy: nil,
-                             appUserID: self.appUserID) { _ in
+                             sdkOriginated: false,
+                             appUserID: self.appUserID,
+                             containsAttributionData: false) { _ in
                     continuation.resume()
                 }
             }
@@ -505,9 +519,8 @@ class BackendSubscriberAttributesTests: TestCase {
 
         let config = BackendConfiguration(httpClient: self.mockHTTPClient,
                                           operationDispatcher: MockOperationDispatcher(),
-                                          operationQueue: MockBackend.QueueProvider.createBackendQueue(),
+                                          operationQueue: MockBackend.QueueProvider.createQueue(for: .default),
                                           diagnosticsQueue: MockBackend.QueueProvider.createDiagnosticsQueue(),
-                                          workflowsQueue: MockBackend.QueueProvider.createWorkflowsQueue(),
                                           systemInfo: self.systemInfo,
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: dateProvider)
@@ -533,7 +546,9 @@ class BackendSubscriberAttributesTests: TestCase {
                              postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                              observerMode: false,
                              originalPurchaseCompletedBy: nil,
-                             appUserID: self.appUserID) { _ in
+                             sdkOriginated: false,
+                             appUserID: self.appUserID,
+                             containsAttributionData: false) { _ in
                     continuation.resume()
                 }
             }
@@ -566,9 +581,8 @@ class BackendSubscriberAttributesTests: TestCase {
 
         let config = BackendConfiguration(httpClient: self.mockHTTPClient,
                                           operationDispatcher: MockOperationDispatcher(),
-                                          operationQueue: MockBackend.QueueProvider.createBackendQueue(),
+                                          operationQueue: MockBackend.QueueProvider.createQueue(for: .default),
                                           diagnosticsQueue: MockBackend.QueueProvider.createDiagnosticsQueue(),
-                                          workflowsQueue: MockBackend.QueueProvider.createWorkflowsQueue(),
                                           systemInfo: self.systemInfo,
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: dateProvider)
@@ -615,7 +629,9 @@ class BackendSubscriberAttributesTests: TestCase {
                                  postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                                  observerMode: false,
                                  originalPurchaseCompletedBy: nil,
-                                 appUserID: self.appUserID) { _ in
+                                 sdkOriginated: false,
+                                 appUserID: self.appUserID,
+                                 containsAttributionData: false) { _ in
                         continuation.resume()
                     }
                 }
@@ -633,7 +649,9 @@ class BackendSubscriberAttributesTests: TestCase {
                                  postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                                  observerMode: false,
                                  originalPurchaseCompletedBy: nil,
-                                 appUserID: self.appUserID) { _ in
+                                 sdkOriginated: false,
+                                 appUserID: self.appUserID,
+                                 containsAttributionData: false) { _ in
                         continuation.resume()
                     }
                 }
@@ -650,12 +668,14 @@ class BackendSubscriberAttributesTests: TestCase {
 
     final func createClient(_ file: StaticString) -> MockHTTPClient {
         self.mockETagManager = MockETagManager()
+        self.mockTokenManager = MockTokenManager()
         if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
             self.mockDiagnosticsTracker = MockDiagnosticsTracker()
         }
 
         return MockHTTPClient(systemInfo: self.systemInfo,
                               eTagManager: self.mockETagManager,
+                              tokenManager: self.mockTokenManager,
                               diagnosticsTracker: self.mockDiagnosticsTracker,
                               sourceTestFile: file)
     }

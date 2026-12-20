@@ -13,6 +13,14 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 
 # Available Actions
 
+### test_cocoapods_installation
+
+```sh
+[bundle exec] fastlane test_cocoapods_installation
+```
+
+Test Git-sourced CocoaPods installation without trunk specifications
+
 ### check_pods
 
 ```sh
@@ -58,6 +66,14 @@ Bump version, update swift header, edit changelog, and create pull request
 
 Automatically bumps version, update swift header, edit changelog, and create pull request
 
+### ios hotfix
+
+```sh
+[bundle exec] fastlane ios hotfix
+```
+
+Open a hotfix release PR that patches an older release with a PR merged into main. Usage: fastlane ios hotfix pr:1234 version:9.16.0
+
 ### ios github_release
 
 ```sh
@@ -66,13 +82,37 @@ Automatically bumps version, update swift header, edit changelog, and create pul
 
 Make github release
 
+### ios admob_changelog
+
+```sh
+[bundle exec] fastlane ios admob_changelog
+```
+
+Write the purchases-ios-admob release notes to changelog_path
+
 ### ios admob_github_release
 
 ```sh
 [bundle exec] fastlane ios admob_github_release
 ```
 
-Make github release for purchases-ios-admob
+Make github release for purchases-ios-admob from the notes written by admob_changelog
+
+### ios ads_changelog
+
+```sh
+[bundle exec] fastlane ios ads_changelog
+```
+
+Write the purchases-ios-ads release notes to changelog_path
+
+### ios ads_github_release
+
+```sh
+[bundle exec] fastlane ios ads_github_release
+```
+
+Make github release for purchases-ios-ads from the notes written by ads_changelog
 
 ### ios prepare_next_version
 
@@ -104,7 +144,7 @@ Updates paywall-preview-resources-commit to point to latest commit on main and c
 [bundle exec] fastlane ios record_and_upload_v2_snapshots
 ```
 
-Records Paywall template screenshots once and distributes them to the provided target_repository_path and/or Emerge
+Records Paywall template screenshots once and distributes them to the provided target_repository_path and/or Sentry
 
 ### ios record_paywall_screenshots
 
@@ -114,13 +154,13 @@ Records Paywall template screenshots once and distributes them to the provided t
 
 Records screenshots for paywalls
 
-### ios build_paywalls_tester_for_emerge
+### ios record_and_upload_swiftui_preview_snapshots
 
 ```sh
-[bundle exec] fastlane ios build_paywalls_tester_for_emerge
+[bundle exec] fastlane ios record_and_upload_swiftui_preview_snapshots
 ```
 
-Build the Paywalls Test app for Emerge Snapshots
+Record SwiftUI preview snapshots and upload to Sentry
 
 ### ios record_and_upload_v1_snapshots
 
@@ -128,23 +168,7 @@ Build the Paywalls Test app for Emerge Snapshots
 [bundle exec] fastlane ios record_and_upload_v1_snapshots
 ```
 
-Record V1 template snapshots and upload to Emerge
-
-### ios upload_v1_snapshots_to_emerge
-
-```sh
-[bundle exec] fastlane ios upload_v1_snapshots_to_emerge
-```
-
-Upload V1 template snapshots to Emerge using BYOS
-
-### ios build_paywalls_tester_for_emerge_ios
-
-```sh
-[bundle exec] fastlane ios build_paywalls_tester_for_emerge_ios
-```
-
-
+Record V1 template snapshots and upload to Sentry
 
 ### ios test_ios
 
@@ -153,6 +177,14 @@ Upload V1 template snapshots to Emerge using BYOS
 ```
 
 Runs all the iOS tests
+
+### ios paywall_fixtures_ui_tests
+
+```sh
+[bundle exec] fastlane ios paywall_fixtures_ui_tests
+```
+
+Runs the PaywallFixtures UI tests
 
 ### ios test_tvos
 
@@ -178,6 +210,14 @@ Runs all the watchOS tests
 
 Runs all RevenueCatAdMob tests (standalone SPM package under AdapterSDKs/RevenueCatAdMob)
 
+### ios test_revenuecat_ads
+
+```sh
+[bundle exec] fastlane ios test_revenuecat_ads
+```
+
+Runs all RevenueCatAds tests (standalone SPM package under AdapterSDKs/RevenueCatAds)
+
 ### ios test_revenuecatui
 
 ```sh
@@ -185,6 +225,14 @@ Runs all RevenueCatAdMob tests (standalone SPM package under AdapterSDKs/Revenue
 ```
 
 Runs all RevenueCatUI tests
+
+### ios test_purchases_ui_service_stripped
+
+```sh
+[bundle exec] fastlane ios test_purchases_ui_service_stripped
+```
+
+Runs PurchasesUIService integration tests against a Release, symbol-stripped RevenueCatUI build
 
 ### ios release_checks
 
@@ -202,6 +250,14 @@ Release checks
 
 build tvOS, watchOS, macOS and visionOS
 
+### ios build_with_app_extension_safe_apis
+
+```sh
+[bundle exec] fastlane ios build_with_app_extension_safe_apis
+```
+
+Build a scheme with app-extension-safe API checks enabled
+
 ### ios build_mac
 
 ```sh
@@ -210,13 +266,13 @@ build tvOS, watchOS, macOS and visionOS
 
 macOS build
 
-### ios build_and_upload_emerge_binary_size_analysis
+### ios build_and_upload_binary_size_analysis
 
 ```sh
-[bundle exec] fastlane ios build_and_upload_emerge_binary_size_analysis
+[bundle exec] fastlane ios build_and_upload_binary_size_analysis
 ```
 
-Build BinarySizeTest app and upload to Emerge
+Build BinarySizeTest app and upload it to Sentry for size analysis
 
 ### ios archive
 
@@ -250,6 +306,22 @@ run API Tests
 
 run_maestro_e2e_tests
 
+### ios build_sdk_update_test_apps
+
+```sh
+[bundle exec] fastlane ios build_sdk_update_test_apps
+```
+
+Build the SDK update test apps
+
+### ios run_sdk_update_test
+
+```sh
+[bundle exec] fastlane ios run_sdk_update_test
+```
+
+Run an SDK update Maestro test case
+
 ### ios replace_api_key_integration_tests
 
 ```sh
@@ -265,22 +337,6 @@ replace API KEY for installation and integration tests
 ```
 
 Create XCFramework, and create GitHub release
-
-### ios push_revenuecat_pod
-
-```sh
-[bundle exec] fastlane ios push_revenuecat_pod
-```
-
-Release to CocoaPods
-
-### ios push_revenuecatui_pod
-
-```sh
-[bundle exec] fastlane ios push_revenuecatui_pod
-```
-
-Release to CocoaPods
 
 ### ios tag_current_branch
 
@@ -330,6 +386,22 @@ Trigger CircleCI job to generate snapshots for RevenueCatUI
 
 Trigger CircleCI job to generate and update baseline swiftinterface files
 
+### ios workflow_trace
+
+```sh
+[bundle exec] fastlane ios workflow_trace
+```
+
+Compare main-thread CPU for each Continue tap against a Git revision
+
+### ios push_performance_baselines
+
+```sh
+[bundle exec] fastlane ios push_performance_baselines
+```
+
+Push updated performance baselines to the PR branch
+
 ### ios create_snapshot_pr
 
 ```sh
@@ -352,7 +424,7 @@ Creates a new PR after new swiftinterface baseline files were generated
 [bundle exec] fastlane ios update_swiftinterface_baselines
 ```
 
-Generate and update baseline swiftinterface files locally
+Generate and update baseline swiftinterface files
 
 ### ios compile_autogenerated_header
 
@@ -386,13 +458,27 @@ Generate Tuist workspace
 
 Test XCFramework integration by building XCFrameworkInstallationTests app
 
+### ios remote_config_production_tests
+
+```sh
+[bundle exec] fastlane ios remote_config_production_tests
+```
+
+Run BackendIntegrationTests
+
+Runs the remote config blob health monitor against the live backend (two projects)
+
+Keys come from the environment (REVENUECAT_REMOTE_CONFIG_CDN_API_KEY / _INLINE_API_KEY);
+
+each test skips if its key is unset, so no key is ever written into source.
+
 ### ios backend_integration_tests
 
 ```sh
 [bundle exec] fastlane ios backend_integration_tests
 ```
 
-Run BackendIntegrationTests
+
 
 ### ios loadshedder_integration_tests_in_old_major
 
@@ -497,6 +583,22 @@ Create or delete sandbox testers
 ```
 
 Enable customer center development by cherry-picking a specific commit
+
+### ios notify_pr_ci_failure
+
+```sh
+[bundle exec] fastlane ios notify_pr_ci_failure
+```
+
+
+
+### ios clear_pr_ci_failure
+
+```sh
+[bundle exec] fastlane ios clear_pr_ci_failure
+```
+
+
 
 ----
 

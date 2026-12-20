@@ -14,7 +14,7 @@
 import Foundation
 import StoreKit
 
-// swiftlint:disable identifier_name
+// swiftlint:disable identifier_name file_length
 enum StoreKitStrings {
 
     case sk_receipt_request_started
@@ -40,6 +40,10 @@ enum StoreKitStrings {
     case sk2_purchasing_added_winback_offer_option(String)
 
     case sk2_purchasing_added_custom_introductory_offer_eligibility_jws
+
+    case sk2_purchasing_added_seats(Int)
+
+    case sk2_purchasing_suppress_store_multi_seat_invitation_sheet(Bool)
 
     case sk2_purchasing_added_custom_promotional_offer_jws(offerID: String)
 
@@ -127,7 +131,30 @@ enum StoreKitStrings {
 
     case sk2_user_not_eligible_for_billing_plan_at_purchase_time(billingPlanType: String)
 
+    case sk2_invalid_presentation_context_retrying_without_context
+
     case cannot_request_product_with_more_than_one_colon(productIdentifier: String)
+
+    case sk2_no_active_subscription_in_subscription_group(subscriptionGroupID: String)
+
+    case sk2_active_subscription_in_subscription_group_not_purchased_by_customer(
+        subscriptionGroupID: String,
+        ownershipTypes: [PurchaseOwnershipType]
+    )
+
+    case sk2_checking_multi_seat_data_sharing_consent_eligibility(originalTransactionID: UInt64)
+
+    case sk2_received_multi_seat_data_sharing_consent_eligibility(originalTransactionID: UInt64, eligibility: String)
+
+    case sk2_multi_seat_data_sharing_consent_eligibility_requires_xcode_27_3
+
+    case sk2_multi_seat_data_sharing_consent_sheet_requires_xcode_27_3
+
+    case sk2_ineligible_for_multi_seat_data_sharing_consent_sheet(originalTransactionID: UInt64, eligibility: String)
+
+    case sk2_multi_seat_requires_xcode_27_3
+
+    case sk2_unknown_multi_seat_data_sharing_consent_eligibility(eligibility: String)
 }
 
 extension StoreKitStrings: LogMessage {
@@ -172,6 +199,13 @@ extension StoreKitStrings: LogMessage {
 
         case .sk2_purchasing_added_custom_introductory_offer_eligibility_jws:
             return "Adding Product.PurchaseOption for developer-provided introductoryOfferEligibilityJWS"
+
+        case let .sk2_purchasing_added_seats(seats):
+            return "Adding Product.PurchaseOption for seats (\(seats) seats)"
+
+        case let .sk2_purchasing_suppress_store_multi_seat_invitation_sheet(suppress):
+            return "Adding Product.PurchaseOption for suppressing the multiseat purchase " +
+            "invitation sheet: \(suppress)"
 
         case let .sk2_purchasing_added_custom_promotional_offer_jws(offerID):
             return "Adding Product.PurchaseOption for developer-provided promotionalOfferJWS with offer ID '\(offerID)'"
@@ -326,9 +360,50 @@ extension StoreKitStrings: LogMessage {
             return "The user is not eligible for the \(billingPlanType) billing plan and thus " +
             "is not eligible to make this purchase."
 
+        case .sk2_invalid_presentation_context_retrying_without_context:
+            return "StoreKit rejected the purchase presentation context; retrying with automatic presentation."
+
         case .cannot_request_product_with_more_than_one_colon(let productIdentifier):
             return "Cannot resolve product ID \(productIdentifier) since it contains more " +
             "than one colon."
+
+        case let .sk2_no_active_subscription_in_subscription_group(subscriptionGroupID):
+            return "No verified, active subscription was found in subscription group '\(subscriptionGroupID)'."
+
+        case let .sk2_active_subscription_in_subscription_group_not_purchased_by_customer(
+            subscriptionGroupID,
+            ownershipTypes
+        ):
+            let ownershipTypes = ownershipTypes.map { String(describing: $0) }.joined(separator: ", ")
+            return "The customer has access to an active subscription in subscription group " +
+            "'\(subscriptionGroupID)' (ownership type: \(ownershipTypes)), but did not purchase it. " +
+            "Only the customer who purchased a subscription can manage it."
+
+        case let .sk2_checking_multi_seat_data_sharing_consent_eligibility(originalTransactionID):
+            return "Checking multiseat data sharing consent eligibility for original transaction ID " +
+            "\(originalTransactionID)."
+
+        case let .sk2_received_multi_seat_data_sharing_consent_eligibility(originalTransactionID, eligibility):
+            return "Obtained multiseat data sharing consent eligibility for original transaction ID " +
+            "\(originalTransactionID): \(eligibility)"
+
+        case .sk2_multi_seat_data_sharing_consent_eligibility_requires_xcode_27_3:
+            return "Could not check multiseat data sharing consent eligibility because the app was not " +
+            "built with Xcode 27.3 or later."
+
+        case .sk2_multi_seat_data_sharing_consent_sheet_requires_xcode_27_3:
+            return "Presenting the multiseat data sharing consent sheet requires that your app be built " +
+            "with Xcode 27.3 or later."
+
+        case let .sk2_ineligible_for_multi_seat_data_sharing_consent_sheet(originalTransactionID, eligibility):
+            return "Not presenting the multiseat data sharing consent sheet for original transaction ID " +
+            "\(originalTransactionID) because the customer is ineligible: \(eligibility)."
+
+        case .sk2_multi_seat_requires_xcode_27_3:
+            return "Multiseat subscription APIs require that your app be built with Xcode 27.3 or later."
+
+        case let .sk2_unknown_multi_seat_data_sharing_consent_eligibility(eligibility):
+            return "Unknown multiseat data sharing consent eligibility received from StoreKit: \(eligibility)."
         }
     }
 

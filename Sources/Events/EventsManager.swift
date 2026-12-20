@@ -30,7 +30,7 @@ protocol EventsManagerType: AnyObject {
     var eventsListener: EventsListener? { get set }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    func track(featureEvent: FeatureEvent) async
+    func track(featureEvent: FeatureEvent, expectedAppUserID: String?) async
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func track(adEvent: AdEvent) async
@@ -45,6 +45,15 @@ protocol EventsManagerType: AnyObject {
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func flushFeatureEventsWithBackgroundTask(batchSize: Int)
+}
+
+extension EventsManagerType {
+
+    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
+    func track(featureEvent: FeatureEvent) async {
+        await self.track(featureEvent: featureEvent, expectedAppUserID: nil)
+    }
+
 }
 
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -91,13 +100,16 @@ actor EventsManager: EventsManagerType {
         self.priorityFlushRateLimiter = priorityFlushRateLimiter
     }
 
-    func track(featureEvent: FeatureEvent) async {
+    func track(featureEvent: FeatureEvent, expectedAppUserID: String?) async {
         guard featureEvent.shouldStoreEvent else {
             return
         }
 
+        let appUserID = self.userProvider.currentAppUserID
+        if let expectedAppUserID, expectedAppUserID != appUserID { return }
+
         guard let event: StoredFeatureEvent = .init(event: featureEvent,
-                                                    userID: self.userProvider.currentAppUserID,
+                                                    userID: appUserID,
                                                     feature: featureEvent.feature,
                                                     appSessionID: self.appSessionID,
                                                     eventDiscriminator: featureEvent.eventDiscriminator) else {
@@ -193,39 +205,37 @@ private extension EventsManager {
     /// This method does not manage `flushInProgress` — callers are responsible for that.
     private func flushFeatureEventBatches(batchSize: Int) async throws -> Int {
         var totalFlushed = 0
-        var batchesSent = 0
 
-        while batchesSent < Self.maxBatchesPerFlush {
-            let events = await self.store.fetch(batchSize)
+        for _ in 0..<Self.maxBatchesPerFlush {
+            let batch = await self.store.fetch(batchSize)
 
-            guard !events.isEmpty else {
+            guard batch.consumedLineCount > 0 else {
                 if totalFlushed == 0 {
                     Logger.verbose(Strings.paywalls.event_flush_with_empty_store)
                 }
                 return totalFlushed
             }
 
-            Logger.verbose(Strings.paywalls.event_flush_starting(count: events.count))
+            if !batch.events.isEmpty {
+                Logger.verbose(Strings.paywalls.event_flush_starting(count: batch.events.count))
 
-            do {
-                try await self.internalAPI.postFeatureEvents(events: events)
-                Logger.debug(Strings.analytics.flush_events_success)
+                do {
+                    try await self.internalAPI.postFeatureEvents(events: batch.events)
+                    Logger.debug(Strings.analytics.flush_events_success)
+                } catch {
+                    Logger.error(Strings.paywalls.event_sync_failed(error))
 
-                await self.store.clear(events.count)
-                totalFlushed += events.count
-                batchesSent += 1
-            } catch {
-                Logger.error(Strings.paywalls.event_sync_failed(error))
-
-                if let backendError = error as? BackendError,
-                   backendError.successfullySynced {
-                    await self.store.clear(events.count)
-                    totalFlushed += events.count
-                    batchesSent += 1
-                } else {
-                    throw error
+                    guard let backendError = error as? BackendError,
+                          backendError.successfullySynced else {
+                        throw error
+                    }
                 }
+            } else {
+                Logger.warn(EventsManagerStrings.feature_event_flush_discarding_malformed_rows(batch.consumedLineCount))
             }
+
+            await self.store.clear(batch.consumedLineCount)
+            totalFlushed += batch.events.count
         }
 
         return totalFlushed
@@ -283,28 +293,34 @@ private extension EventsManager {
         self.adFlushInProgress = true
         defer { self.adFlushInProgress = false }
 
-        let events = await store.fetch(count)
+        let batch = await store.fetch(count)
 
-        guard !events.isEmpty else {
+        guard batch.consumedLineCount > 0 else {
             Logger.verbose(EventsManagerStrings.ad_event_flush_with_empty_store)
             return 0
         }
 
-        Logger.verbose(EventsManagerStrings.ad_event_flush_starting(events.count))
+        guard !batch.events.isEmpty else {
+            Logger.warn(EventsManagerStrings.ad_event_flush_discarding_malformed_rows(batch.consumedLineCount))
+            await store.clear(batch.consumedLineCount)
+            return 0
+        }
+
+        Logger.verbose(EventsManagerStrings.ad_event_flush_starting(batch.events.count))
 
         do {
-            try await self.internalAPI.postAdEvents(events: events)
+            try await self.internalAPI.postAdEvents(events: batch.events)
+
+            await store.clear(batch.consumedLineCount)
             Logger.debug(EventsManagerStrings.ad_events_flushed_successfully)
 
-            await store.clear(count)
-
-            return events.count
+            return batch.events.count
         } catch {
             Logger.error(EventsManagerStrings.ad_event_sync_failed(error))
 
             if let backendError = error as? BackendError,
                backendError.successfullySynced {
-                await store.clear(count)
+                await store.clear(batch.consumedLineCount)
             }
 
             throw error

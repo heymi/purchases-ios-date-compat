@@ -35,6 +35,15 @@ struct VideoComponentView: View {
     @Environment(\.screenCondition)
     private var screenCondition
 
+    @Environment(\.paywallWindowSize)
+    private var paywallWindowSize
+
+    @Environment(\.paywallStateValues)
+    private var paywallStateValues
+
+    @Environment(\.paywallStateDefaults)
+    private var paywallStateDefaults
+
     @Environment(\.colorScheme)
     private var colorScheme
 
@@ -49,6 +58,8 @@ struct VideoComponentView: View {
     @State var size: CGSize = .zero
 
     @State private var cachedURL: URL?
+    /// The remote video the player streams, or will stream once a CDN is picked for it.
+    @State private var streamedRemoteURL: URL?
     @State var imageSource: PaywallComponent.ThemeImageUrls?
 
     init(
@@ -81,17 +92,22 @@ struct VideoComponentView: View {
                 ),
                 selectedPackageId: self.selectedPackageId,
                 customVariables: self.customVariables,
+                stateValues: self.paywallStateValues,
+                stateDefaults: self.paywallStateDefaults,
+                windowSize: self.paywallWindowSize,
                 colorScheme: colorScheme
             ) { style in
                 if style.visible {
                     let viewData = style.viewData(forDarkMode: colorScheme == .dark)
+                    let contentShape = style.shape?.toInsettableShape(size: size)
+                        ?? AnyInsettableShape(Rectangle())
+                    let aspectRatio = self.aspectRatio(style: style)
 
                     ZStack {
-                        // Determine if video player will render
-                        let willShowVideo = cachedURL != nil && isPlayable
-
                         // Always render spacer for sizing (needed for fixed-size videos)
-                        render(Color.clear, size: size, with: style)
+                        Color.clear
+                            .aspectRatio(aspectRatio, contentMode: style.contentMode)
+                            .frame(maxWidth: Self.calculateMaxWidth(parentWidth: size.width, style: style))
 
                         // Always show thumbnail as base layer while video loads/prepares
                         if let thumbnailSource = imageSource ?? viewModel.imageSource,
@@ -99,82 +115,52 @@ struct VideoComponentView: View {
                             localizationProvider: viewModel.localizationProvider,
                             uiConfigProvider: viewModel.uiConfigProvider,
                             component: .init(
-                                source: thumbnailSource,
+                                source: Self.thumbnailSource(thumbnailSource, sizedLike: style),
                                 fitMode: style.contentMode == .fill ? .fill : .fit
                             )
                         ) {
                             ImageComponentView(viewModel: imageViewModel)
-                        }
-
-                        // Only create VideoPlayerView when on active carousel page (or not in carousel)
-                        // This prevents multiple AVPlayer instances from competing for resources
-                        // Video layers on top of thumbnail once ready
-                        if let cachedURL, willShowVideo {
-                            render(
-                                VideoPlayerView(
-                                    videoURL: cachedURL,
-                                    shouldAutoPlay: style.autoPlay,
-                                    contentMode: style.contentMode,
-                                    showControls: style.showControls,
-                                    loopVideo: style.loop,
-                                    muteAudio: style.muteAudio
-                                )
-                                // Recreate player when becoming playable again (carousel navigation).
-                                // swiftlint:disable:next todo
-                                // TODO: Add cachedURL back to .id() once AVPlayer can swap
-                                // URLs mid-playback without visible stuttering.
-                                .id(playerRefreshToggle),
-                                size: size,
-                                with: style
-                            )
-                            .transition(.opacity.animation(.easeIn(duration: 0.3)))
-                        }
-                    }
-                    .allowsHitTesting(style.showControls)
-                    .onAppear {
-                        let fileRepository = FileRepository.shared
-
-                        // 1. High-res cached → use immediately
-                        if let fullResCachedURL = fileRepository.getCachedFileURL(
-                            for: viewData.url,
-                            withChecksum: viewData.checksum
-                        ) {
-                            self.cachedURL = fullResCachedURL
-                            self.imageSource = nil
-                            return
-                        }
-
-                        // 2. Low-res cached → use immediately, cache high-res in background
-                        if let lowResUrl = viewData.lowResUrl,
-                           lowResUrl != viewData.url,
-                           let lowResCachedURL = fileRepository.getCachedFileURL(
-                               for: lowResUrl,
-                               withChecksum: viewData.lowResChecksum
-                           ) {
-                            self.cachedURL = lowResCachedURL
-                            self.imageSource = nil
-                            cacheVideo(fileRepository: fileRepository, url: viewData.url, checksum: viewData.checksum)
-                            return
-                        }
-
-                        // 3. Nothing cached → stream remote URL, cache in background
-                        self.cachedURL = viewData.url
-                        self.imageSource = viewModel.imageSource
-
-                        // Cache both resolutions as a failsafe: if the high-res
-                        // download fails or is canceled, the low-res version is
-                        // available as a fallback on next open.
-                        cacheVideo(fileRepository: fileRepository, url: viewData.url, checksum: viewData.checksum)
-                        if let lowResUrl = viewData.lowResUrl, lowResUrl != viewData.url {
-                            cacheVideo(
-                                fileRepository: fileRepository,
-                                url: lowResUrl,
-                                checksum: viewData.lowResChecksum
-                            )
+                                // Keeps the video's shape even if the image fails to load, whose
+                                // placeholder would otherwise take all the height it's offered.
+                                .aspectRatio(aspectRatio, contentMode: .fit)
                         }
                     }
                     .applyMediaWidth(size: style.size)
-                    .applyMediaHeight(size: style.size, aspectRatio: self.aspectRatio(style: style))
+                    .applyMediaHeight(size: style.size, aspectRatio: aspectRatio)
+                    .overlay {
+                        if let cachedURL, isPlayable {
+                            VideoPlayerView(
+                                videoURL: cachedURL,
+                                shouldAutoPlay: style.autoPlay,
+                                contentMode: style.contentMode,
+                                showControls: style.showControls,
+                                loopVideo: style.loop,
+                                muteAudio: style.muteAudio
+                            )
+                            #if os(watchOS)
+                            .aspectRatio(aspectRatio, contentMode: style.contentMode)
+                            #endif
+                            // Recreate player when becoming playable again (carousel navigation).
+                            // swiftlint:disable:next todo
+                            // TODO: Add cachedURL back to .id() once AVPlayer can swap
+                            // URLs mid-playback without visible stuttering.
+                            .id(playerRefreshToggle)
+                        }
+                    }
+                    #if os(watchOS)
+                    .clipped()
+                    #endif
+                    .allowsHitTesting(style.showControls)
+                    .onAppear {
+                        self.resolveSource(viewData: viewData)
+                    }
+                    // The player only swaps when its identity changes, and `cachedURL` is
+                    // deliberately not part of it so a low-res to high-res swap cannot restart
+                    // playback (#6254).
+                    .onChangeOf(viewData) { newViewData in
+                        self.resolveSource(viewData: newViewData)
+                        self.playerRefreshToggle.toggle()
+                    }
                     .applyIfLet(style.colorOverlay, apply: { view, colorOverlay in
                         view.overlay(
                             Color.clear.backgroundStyle(.color(colorOverlay))
@@ -184,6 +170,7 @@ struct VideoComponentView: View {
                     .padding(style.padding.extend(by: style.border?.width ?? 0))
                     .shape(border: style.border, shape: style.shape)
                     .clipped()
+                    .contentShape(contentShape)
                     .shadow(shadow: style.shadow, shape: style.shape?.toInsettableShape(size: size))
                     .padding(style.margin)
                 }
@@ -196,6 +183,82 @@ struct VideoComponentView: View {
                 updatePlayableState(isPlayable: newState?.isActiveOrNeighbor ?? true)
             }
 
+    }
+
+    /// Picks the best available source for the current appearance and hands it to the player.
+    private func resolveSource(viewData: VideoComponentStyle.ViewData) {
+        let fileRepository = FileRepository.shared
+
+        // 1. High-res cached → use immediately
+        if let fullResCachedURL = fileRepository.getCachedFileURL(
+            for: viewData.url,
+            withChecksum: viewData.checksum
+        ) {
+            self.streamedRemoteURL = nil
+            self.cachedURL = fullResCachedURL
+            self.imageSource = nil
+            return
+        }
+
+        // 2. Low-res cached → use immediately, cache high-res in background
+        if let lowResUrl = viewData.lowResUrl,
+           lowResUrl != viewData.url,
+           let lowResCachedURL = fileRepository.getCachedFileURL(
+               for: lowResUrl,
+               withChecksum: viewData.lowResChecksum
+           ) {
+            self.streamedRemoteURL = nil
+            self.cachedURL = lowResCachedURL
+            self.imageSource = nil
+            cacheVideo(fileRepository: fileRepository, url: viewData.url, checksum: viewData.checksum)
+            return
+        }
+
+        // 3. Nothing cached → stream from the first CDN that answers, cache in background
+        self.imageSource = viewModel.imageSource
+        if self.streamedRemoteURL != viewData.url {
+            self.startStreaming(viewData.url, fileRepository: fileRepository)
+        }
+
+        // Cache both resolutions as a failsafe: if the high-res
+        // download fails or is canceled, the low-res version is
+        // available as a fallback on next open.
+        cacheVideo(fileRepository: fileRepository, url: viewData.url, checksum: viewData.checksum)
+        if let lowResUrl = viewData.lowResUrl, lowResUrl != viewData.url {
+            cacheVideo(
+                fileRepository: fileRepository,
+                url: lowResUrl,
+                checksum: viewData.lowResChecksum
+            )
+        }
+    }
+
+    /// Shows the thumbnail until a CDN is picked for `remoteURL`, then hands that CDN's URL to the player.
+    private func startStreaming(_ remoteURL: URL, fileRepository: FileRepository) {
+        self.streamedRemoteURL = remoteURL
+        self.cachedURL = nil
+        Task { @MainActor in
+            let streamingURL = await fileRepository.streamingURL(for: remoteURL)
+            // A newer source may have been picked while the CDN check ran.
+            guard self.streamedRemoteURL == remoteURL else { return }
+            self.cachedURL = streamingURL
+        }
+    }
+
+    /// Gives the thumbnail the video's dimensions, so it lays out at the video's size rather than its own
+    /// and can't render beyond the video when the two have different aspect ratios.
+    static func thumbnailSource(
+        _ source: PaywallComponent.ThemeImageUrls,
+        sizedLike style: VideoComponentStyle
+    ) -> PaywallComponent.ThemeImageUrls {
+        return .init(
+            light: source.light.resized(width: style.widthLight, height: style.heightLight),
+            // Always set so the thumbnail follows the video's dark dimensions, even without a dark thumbnail.
+            dark: (source.dark ?? source.light).resized(
+                width: style.widthDark ?? style.widthLight,
+                height: style.heightDark ?? style.heightLight
+            )
+        )
     }
 
     private func aspectRatio(style: VideoComponentStyle) -> Double {
@@ -234,22 +297,6 @@ struct VideoComponentView: View {
                 )
             }
         }
-    }
-
-    private func render<Video: View>(
-        _ video: Video,
-        size: CGSize,
-        with style: VideoComponentStyle
-    ) -> some View {
-        let maxWidth = Self.calculateMaxWidth(parentWidth: size.width, style: style)
-        return video
-            .frame(maxWidth: maxWidth)
-            .fitToAspectRatio(
-                maxWidth: maxWidth,
-                aspectRatio: aspectRatio(style: style),
-                contentMode: .fill, // This must be set to fill for the modifier to work correctly
-                containerContentMode: style.contentMode // the container is what truly controls this
-            )
     }
 
     static func calculateMaxWidth(parentWidth: CGFloat, style: VideoComponentStyle) -> CGFloat {

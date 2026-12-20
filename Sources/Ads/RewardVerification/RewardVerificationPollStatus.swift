@@ -16,8 +16,9 @@ import Foundation
 /// Result of a single ad reward verification status poll.
 enum RewardVerificationPollStatus: Sendable, Equatable {
 
-    /// Verified by the backend, with the granted reward payload.
-    case verified(AdReward)
+    /// `moreRewards` contains additional rewards only; it does not repeat `reward`.
+    /// `customerInfo` is the subscriber info the backend embedded with the grant, when present.
+    case verified(reward: AdReward, moreRewards: [AdReward], customerInfo: CustomerInfo?)
 
     /// Verification has not yet completed; the caller should keep polling.
     case pending

@@ -16,21 +16,37 @@ import Foundation
 
 final class MockPaywallCacheWarming: PaywallCacheWarmingType {
 
-    private let _invokedWarmUpEligibilityCache: Atomic<Bool> = false
-    private let _invokedWarmUpEligibilityCacheOfferings: Atomic<Offerings?> = nil
+    private let onPrewarmWorkflowAssets: (@Sendable (String) -> Void)?
+    private let workflowAssetPrewarmingHandler: (@Sendable (String) async -> Void)?
 
-    var invokedWarmUpEligibilityCache: Bool {
-        get { return self._invokedWarmUpEligibilityCache.value }
-        set { self._invokedWarmUpEligibilityCache.value = newValue }
-    }
-    var invokedWarmUpEligibilityCacheOfferings: Offerings? {
-        get { return self._invokedWarmUpEligibilityCacheOfferings.value }
-        set { self._invokedWarmUpEligibilityCacheOfferings.value = newValue }
+    init(
+        workflowAssetPrewarmingHandler: (@Sendable (String) async -> Void)? = nil,
+        onPrewarmWorkflowAssets: (@Sendable (String) -> Void)? = nil
+    ) {
+        self.workflowAssetPrewarmingHandler = workflowAssetPrewarmingHandler
+        self.onPrewarmWorkflowAssets = onPrewarmWorkflowAssets
     }
 
-    func warmUpEligibilityCache(offerings: Offerings) {
-        self.invokedWarmUpEligibilityCache = true
-        self.invokedWarmUpEligibilityCacheOfferings = offerings
+    let eligibilityWarmupPriority: Atomic<TaskPriority?> = .init(nil)
+    let assetsWarmupPriority: Atomic<TaskPriority?> = .init(nil)
+    let fontsWarmupPriority: Atomic<TaskPriority?> = .init(nil)
+
+    private let _invokedPrewarmEligibilityCache: Atomic<Bool> = false
+    private let _invokedPrewarmEligibilityCacheOfferings: Atomic<Offerings?> = nil
+
+    var invokedPrewarmEligibilityCache: Bool {
+        get { return self._invokedPrewarmEligibilityCache.value }
+        set { self._invokedPrewarmEligibilityCache.value = newValue }
+    }
+    var invokedPrewarmEligibilityCacheOfferings: Offerings? {
+        get { return self._invokedPrewarmEligibilityCacheOfferings.value }
+        set { self._invokedPrewarmEligibilityCacheOfferings.value = newValue }
+    }
+
+    func prewarmEligibilityCache(offerings: Offerings) {
+        self.eligibilityWarmupPriority.value = Task.currentPriority
+        self.invokedPrewarmEligibilityCache = true
+        self.invokedPrewarmEligibilityCacheOfferings = offerings
     }
 
     // MARK: -
@@ -54,78 +70,123 @@ final class MockPaywallCacheWarming: PaywallCacheWarmingType {
 
     // MARK: -
 
-    private let _invokedWarmUpPaywallImagesCache: Atomic<Bool> = false
-    private let _invokedWarmUpPaywallImagesCacheOfferings: Atomic<Offerings?> = nil
+    private let _invokedPrewarmPaywallAssetsCache: Atomic<Bool> = false
+    private let _invokedPrewarmPaywallAssetsCacheOfferings: Atomic<Offerings?> = nil
 
-    var invokedWarmUpPaywallImagesCache: Bool {
-        get { return self._invokedWarmUpPaywallImagesCache.value }
-        set { self._invokedWarmUpPaywallImagesCache.value = newValue }
+    var invokedPrewarmPaywallAssetsCache: Bool {
+        get { return self._invokedPrewarmPaywallAssetsCache.value }
+        set { self._invokedPrewarmPaywallAssetsCache.value = newValue }
     }
-    var invokedWarmUpPaywallImagesCacheOfferings: Offerings? {
-        get { return self._invokedWarmUpPaywallImagesCacheOfferings.value }
-        set { self._invokedWarmUpPaywallImagesCacheOfferings.value = newValue }
-    }
-
-    func warmUpPaywallImagesCache(offerings: Offerings) {
-        self.invokedWarmUpPaywallImagesCache = true
-        self.invokedWarmUpPaywallImagesCacheOfferings = offerings
+    var invokedPrewarmPaywallAssetsCacheOfferings: Offerings? {
+        get { return self._invokedPrewarmPaywallAssetsCacheOfferings.value }
+        set { self._invokedPrewarmPaywallAssetsCacheOfferings.value = newValue }
     }
 
-    // MARK: -
-
-    private let _invokedWarmUpPaywallVideosCache: Atomic<Bool> = false
-    private let _invokedWarmUpPaywallVideosCacheOfferings: Atomic<Offerings?> = nil
-
-    var invokedWarmUpPaywallVideosCache: Bool {
-        get { return self._invokedWarmUpPaywallVideosCache.value }
-        set { self._invokedWarmUpPaywallVideosCache.value = newValue }
-    }
-    var invokedWarmUpPaywallVideosCacheOfferings: Offerings? {
-        get { return self._invokedWarmUpPaywallVideosCacheOfferings.value }
-        set { self._invokedWarmUpPaywallVideosCacheOfferings.value = newValue }
-    }
-
-    func warmUpPaywallVideosCache(offerings: Offerings) async {
-        self.invokedWarmUpPaywallVideosCache = true
-        self.invokedWarmUpPaywallVideosCacheOfferings = offerings
+    func prewarmPaywallAssetsCache(offerings: Offerings) async {
+        self.assetsWarmupPriority.value = Task.currentPriority
+        self.invokedPrewarmPaywallAssetsCache = true
+        self.invokedPrewarmPaywallAssetsCacheOfferings = offerings
     }
 
     // MARK: -
 
-    private let _invokedWarmUpPaywallFontsCache: Atomic<Bool> = false
-    private let _invokedWarmUpPaywallFontsCacheOfferings: Atomic<Offerings?> = nil
+    private let _invokedPrewarmPaywallFontsCache: Atomic<Bool> = false
+    private let _invokedPrewarmPaywallFontsCacheOfferings: Atomic<Offerings?> = nil
 
-    var invokedWarmUpPaywallFontsCache: Bool {
-        get { return self._invokedWarmUpPaywallFontsCache.value }
-        set { self._invokedWarmUpPaywallFontsCache.value = newValue }
+    var invokedPrewarmPaywallFontsCache: Bool {
+        get { return self._invokedPrewarmPaywallFontsCache.value }
+        set { self._invokedPrewarmPaywallFontsCache.value = newValue }
     }
-    var invokedWarmUpPaywallFontsCacheOfferings: Offerings? {
-        get { return self._invokedWarmUpPaywallFontsCacheOfferings.value }
-        set { self._invokedWarmUpPaywallFontsCacheOfferings.value = newValue }
+    var invokedPrewarmPaywallFontsCacheOfferings: Offerings? {
+        get { return self._invokedPrewarmPaywallFontsCacheOfferings.value }
+        set { self._invokedPrewarmPaywallFontsCacheOfferings.value = newValue }
     }
 
-    func warmUpPaywallFontsCache(offerings: Offerings) {
-        self.invokedWarmUpPaywallFontsCache = true
-        self.invokedWarmUpPaywallFontsCacheOfferings = offerings
+    func prewarmPaywallFontsCache(offerings: Offerings) {
+        self.fontsWarmupPriority.value = Task.currentPriority
+        self.invokedPrewarmPaywallFontsCache = true
+        self.invokedPrewarmPaywallFontsCacheOfferings = offerings
     }
 
     // MARK: -
 
-    private let _invokedWarmUpWorkflowCaches: Atomic<Bool> = false
-    private let _invokedWarmUpWorkflowCachesWorkflow: Atomic<PublishedWorkflow?> = nil
+    private let _invokedPrewarmWorkflowAssets: Atomic<Bool> = false
+    private let _invokedPrewarmWorkflowAssetsCount: Atomic<Int> = .init(0)
+    private let _invokedPrewarmWorkflowAssetIDs: Atomic<[String]> = .init([])
+    private let _invokedPrewarmWorkflowAssetsWorkflow: Atomic<PublishedWorkflow?> = nil
+    private let _invokedPrewarmWorkflowAssetsUiConfig: Atomic<UIConfig?> = nil
+    private let _preparedWorkflowAssetIDs: Atomic<Set<String>> = .init([])
 
-    var invokedWarmUpWorkflowCaches: Bool {
-        get { return self._invokedWarmUpWorkflowCaches.value }
-        set { self._invokedWarmUpWorkflowCaches.value = newValue }
+    var invokedPrewarmWorkflowAssets: Bool {
+        get { return self._invokedPrewarmWorkflowAssets.value }
+        set { self._invokedPrewarmWorkflowAssets.value = newValue }
     }
-    var invokedWarmUpWorkflowCachesWorkflow: PublishedWorkflow? {
-        get { return self._invokedWarmUpWorkflowCachesWorkflow.value }
-        set { self._invokedWarmUpWorkflowCachesWorkflow.value = newValue }
+    var invokedPrewarmWorkflowAssetsCount: Int {
+        get { return self._invokedPrewarmWorkflowAssetsCount.value }
+        set { self._invokedPrewarmWorkflowAssetsCount.value = newValue }
+    }
+    var invokedPrewarmWorkflowAssetIDs: [String] {
+        return self._invokedPrewarmWorkflowAssetIDs.value
+    }
+    var invokedPrewarmWorkflowAssetsWorkflow: PublishedWorkflow? {
+        get { return self._invokedPrewarmWorkflowAssetsWorkflow.value }
+        set { self._invokedPrewarmWorkflowAssetsWorkflow.value = newValue }
+    }
+    var invokedPrewarmWorkflowAssetsUiConfig: UIConfig? {
+        get { return self._invokedPrewarmWorkflowAssetsUiConfig.value }
+        set { self._invokedPrewarmWorkflowAssetsUiConfig.value = newValue }
     }
 
-    func warmUpWorkflowCaches(workflow: PublishedWorkflow) async {
-        self.invokedWarmUpWorkflowCaches = true
-        self.invokedWarmUpWorkflowCachesWorkflow = workflow
+    func makeWorkflowAssetPrewarmingRequest(
+        workflow: PublishedWorkflow,
+        uiConfig: UIConfig
+    ) async -> WorkflowAssetPrewarmingRequest {
+        #if !os(tvOS)
+        return WorkflowAssetPrewarmingRequest(
+            workflowID: workflow.id,
+            preferredLocaleIdentifiers: [],
+            imageURLs: [],
+            videoURLs: [],
+            fonts: []
+        )
+        #else
+        return WorkflowAssetPrewarmingRequest(
+            workflowID: workflow.id,
+            preferredLocaleIdentifiers: [],
+            imageURLs: [],
+            videoURLs: []
+        )
+        #endif
+    }
+
+    func startPrewarmingWorkflowAssets(
+        _ request: WorkflowAssetPrewarmingRequest
+    ) async -> Task<Void, Never>? {
+        guard self._preparedWorkflowAssetIDs.modify({ $0.insert(request.workflowID).inserted }) else { return nil }
+        let workflowID = request.workflowID
+        self.onPrewarmWorkflowAssets?(workflowID)
+        self.invokedPrewarmWorkflowAssets = true
+        self._invokedPrewarmWorkflowAssetsCount.modify { $0 += 1 }
+        self._invokedPrewarmWorkflowAssetIDs.modify { $0.append(workflowID) }
+        let handler = self.workflowAssetPrewarmingHandler
+        return Task {
+            _ = await handler?(workflowID)
+        }
+    }
+
+    func startPrewarmingWorkflowAssets(
+        workflow: PublishedWorkflow,
+        uiConfig: UIConfig
+    ) async -> Task<Void, Never>? {
+        self.invokedPrewarmWorkflowAssetsWorkflow = workflow
+        self.invokedPrewarmWorkflowAssetsUiConfig = uiConfig
+        let request = await self.makeWorkflowAssetPrewarmingRequest(workflow: workflow, uiConfig: uiConfig)
+        return await self.startPrewarmingWorkflowAssets(request)
+    }
+
+    func hasStartedPrewarmingWorkflowAssets(for workflowID: String) async -> Bool {
+        return self._preparedWorkflowAssetIDs.value.contains(workflowID)
+            || self.invokedPrewarmWorkflowAssetIDs.contains(workflowID)
     }
 
 #if !os(tvOS)
@@ -143,7 +204,7 @@ final class MockPaywallCacheWarming: PaywallCacheWarmingType {
     }
 
     func triggerFontDownloadIfNeeded(fontsConfig: UIConfig.FontsConfig) async {
-        self.invokedWarmUpEligibilityCache = true
+        self.invokedPrewarmEligibilityCache = true
         self.invokedTriggerFontDownloadIfNeededFontsConfig = fontsConfig
     }
 

@@ -22,6 +22,11 @@ import XCTest
 final class CustomEntitlementsComputationIntegrationTests: BaseStoreKitIntegrationTests {
 
     override var apiKey: String { return Constants.customEntitlementComputationApiKey }
+    override var configuredAppUserID: String? { return Self.userID }
+    override var customEntitlementComputation: Bool { return true }
+    override class var responseVerificationMode: Signing.ResponseVerificationMode {
+        return .informational(Signing.loadPublicKey())
+    }
 
     override func setUp() async throws {
         try await super.setUp()
@@ -30,10 +35,6 @@ final class CustomEntitlementsComputationIntegrationTests: BaseStoreKitIntegrati
             // No `GetCustomerInfoOperation` requests should be made
             logger.verifyMessageWasNotLogged("GetCustomerInfoOperation")
         }
-    }
-
-    override func configurePurchases() {
-        Purchases.configureInCustomEntitlementsComputationMode(apiKey: self.apiKey, appUserID: Self.userID)
     }
 
     private static let userID = UUID().uuidString
@@ -68,7 +69,8 @@ final class CustomEntitlementsComputationIntegrationTests: BaseStoreKitIntegrati
     func testPurchasingPostsAdAttributionToken() async throws {
         try self.purchases.attribution.enableAdServicesAttributionTokenCollection()
 
-        let info = try await self.purchaseMonthlyOffering().customerInfo
+        let product = try await self.product(Self.consumable10Coins)
+        let info = try await self.purchase(product: product, file: #file, line: #line).customerInfo
 
         self.logger.verifyMessageWasLogged(
             Strings.attribution.adservices_marking_as_synced(appUserID: info.originalAppUserId),
@@ -80,6 +82,8 @@ final class CustomEntitlementsComputationIntegrationTests: BaseStoreKitIntegrati
     @available(iOS 17.0, tvOS 17.0, watchOS 10.0, macOS 14.0, *)
     func testPurchaseCancellationsAreReportedCorrectly() async throws {
         try AvailabilityChecks.iOS17APIAvailableOrSkipTest()
+
+        try AvailabilityChecks.simulatedCancellationWithSKTestWorksOrSkipTest()
 
         try await self.testSession.setSimulatedError(.generic(.userCancelled), forAPI: .purchase)
 

@@ -63,6 +63,10 @@ func main() -> Int {
 
     checkStorefrontAPI()
 
+    checkMultiSeatTieredPricingAPI()
+    checkMultiSeatPriceTierAPI()
+    checkMultiSeatDataSharingConsentEligibilityAPI()
+
     // Trusted Entitlements: internal until ready to be made public.
     // checkVerificationResultAPI()
 

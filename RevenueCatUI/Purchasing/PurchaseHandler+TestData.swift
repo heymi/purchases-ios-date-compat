@@ -33,7 +33,13 @@ extension PurchaseHandler {
         purchasesAreCompletedBy: PurchasesAreCompletedBy = .revenueCat,
         performPurchase: PerformPurchase? = nil,
         performRestore: PerformRestore? = nil,
+        performPurchaseWithContext: PerformPurchaseWithContext? = nil,
         preferredLocaleOverride: String? = nil,
+        remoteConfigEnabled: Bool = false,
+        resolveBranch: @escaping ResolveBranch = { branch, _, _ in
+            branch.fallbackStepId
+        },
+        trackEvent: ((PaywallEvent) -> Void)? = nil,
         purchaseResultPublisher: AnyPublisher<PurchaseResultData, Never> = Just(
             (
                 transaction: nil,
@@ -57,14 +63,18 @@ extension PurchaseHandler {
             } restorePurchases: {
                 return customerInfo
             } trackEvent: { event in
+                trackEvent?(event)
                 Logger.debug("Tracking event: \(event)")
             } customerInfo: {
                 return customerInfo
             }
+        purchases.remoteConfigEnabled = remoteConfigEnabled
         return self.init(
             purchases: purchases,
+            resolveBranch: resolveBranch,
             performPurchase: performPurchase,
             performRestore: performRestore,
+            performPurchaseWithContext: performPurchaseWithContext,
             purchaseResultPublisher: purchaseResultPublisher,
             eventTracker: .init(purchases: purchases, eventDispatcher: paywallEventMockDispatcher)
         )

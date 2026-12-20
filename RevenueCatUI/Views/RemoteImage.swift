@@ -29,6 +29,24 @@ struct RemoteImage<Content: View>: View {
     let expectedSize: CGSize?
     let content: (Image, CGSize) -> Content
 
+    private var source: PaywallComponent.ThemeImageUrls?
+
+    init(
+        source: PaywallComponent.ThemeImageUrls,
+        expectedSize: CGSize? = nil,
+        @ViewBuilder content: @escaping (Image, CGSize) -> Content
+    ) {
+        self.init(
+            url: source.light.heic,
+            lowResUrl: source.light.placeholderURL,
+            darkUrl: source.dark?.heic,
+            darkLowResUrl: source.dark?.placeholderURL,
+            expectedSize: expectedSize,
+            content: content
+        )
+        self.source = source
+    }
+
     init(
         url: URL,
         lowResUrl: URL? = nil,
@@ -81,6 +99,8 @@ struct RemoteImage<Content: View>: View {
     }
 
     var body: some View {
+        let activeSource = self.colorScheme == .dark ? self.source?.dark ?? self.source?.light : self.source?.light
+        let cachedAlternativeURL = activeSource?.cachedAlternativeURL
         ColorSchemeRemoteImage(
             url: self.url,
             lowResUrl: self.lowResUrl,
@@ -89,16 +109,21 @@ struct RemoteImage<Content: View>: View {
             expectedSize: self.expectedSize,
             aspectRatio: self.aspectRatio,
             maxWidth: self.maxWidth,
+            cachedAlternativeURL: cachedAlternativeURL,
             colorScheme: self.colorScheme
         ) { image, size in
             content(image, size)
         }
+        // New loaders per URL set, so a reused view (e.g. same position in another tab) never shows the old image.
+        .id([self.url, self.lowResUrl, self.darkUrl, self.darkLowResUrl, cachedAlternativeURL])
     }
 
 }
 
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 private struct ColorSchemeRemoteImage<Content: View>: View {
+
+    @Environment(\.shouldSuppressChildTransitions) private var shouldSuppressChildTransitions
 
     private var colorScheme: ColorScheme
 
@@ -133,6 +158,10 @@ private struct ColorSchemeRemoteImage<Content: View>: View {
     }
 
     private var transition: AnyTransition {
+        if self.shouldSuppressChildTransitions {
+            return .identity
+        }
+
         #if DEBUG
         if ProcessInfo.isRunningRevenueCatTests && self.url.isFileURL {
             // No transition for the load of the local image
@@ -141,13 +170,10 @@ private struct ColorSchemeRemoteImage<Content: View>: View {
         }
         #endif
 
-        let loadedFromCache = highResFileLoader.wasLoadedFromCache || lowResFileLoader.wasLoadedFromCache
-        if loadedFromCache {
-            // No transition if image is fully loaded from cache
+        if self.highResFileLoader.wasLoadedFromCache || self.lowResFileLoader.wasLoadedFromCache {
             return .identity
-        } else {
-            return .opacity.animation(Constants.defaultAnimation)
         }
+        return .opacity.animation(Constants.defaultAnimation)
     }
 
     var localImage: (Image, CGSize)? {
@@ -166,6 +192,7 @@ private struct ColorSchemeRemoteImage<Content: View>: View {
         expectedSize: CGSize? = nil,
         aspectRatio: CGFloat? = nil,
         maxWidth: CGFloat? = nil,
+        cachedAlternativeURL: URL?,
         colorScheme: ColorScheme,
         @ViewBuilder content: @escaping (Image, CGSize) -> Content
     ) {
@@ -192,7 +219,11 @@ private struct ColorSchemeRemoteImage<Content: View>: View {
         )
 
         _highResFileLoader = StateObject(wrappedValue: FileImageLoader(fileRepository: .shared, url: highResURL))
-        _lowResFileLoader = StateObject(wrappedValue: FileImageLoader(fileRepository: .shared, url: lowResURL))
+        _lowResFileLoader = StateObject(wrappedValue: FileImageLoader(
+            fileRepository: .shared,
+            url: lowResURL,
+            cachedAlternativeURL: cachedAlternativeURL
+        ))
     }
 
     private static func selectURL(
@@ -241,7 +272,7 @@ private struct ColorSchemeRemoteImage<Content: View>: View {
                 }
             } else {
                 if let expectedSize = self.expectedSize {
-                    content(Image.clearImage(size: expectedSize), expectedSize)
+                    content(Image.clearImage, expectedSize)
                 } else {
                     emptyView(error: nil)
                 }
@@ -293,7 +324,7 @@ private struct ColorSchemeRemoteImage<Content: View>: View {
     }
 
     private func loadImages(url: URL, lowResUrl: URL?) async {
-        if fetchLowRes, let lowResLoc = lowResUrl {
+        if fetchLowRes, self.lowResFileLoader.result == nil, let lowResLoc = lowResUrl {
             async let lowResLoad: Void = lowResLoader.load(url: lowResLoc)
             async let highResLoad: Void = highResLoader.load(url: url)
             _ = await (lowResLoad, highResLoad)
@@ -331,7 +362,9 @@ private struct ColorSchemeRemoteImage<Content: View>: View {
 
 private extension Image {
     /// Returns a fully transparent SwiftUI Image of the given size.
-    static func clearImage(size: CGSize) -> Image {
+    static let clearImage: Image = {
+        let size = CGSize(width: 1, height: 1)
+
         #if os(iOS) || os(visionOS)
         let renderer = UIGraphicsImageRenderer(size: size)
         let uiImage = renderer.image { ctx in
@@ -359,5 +392,5 @@ private extension Image {
         return Image(nsImage: nsImage)
 
         #endif
-    }
+    }()
 }

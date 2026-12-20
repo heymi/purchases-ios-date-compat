@@ -13,7 +13,7 @@
 
 import SwiftUI
 import RevenueCat
-@testable import RevenueCatUI
+@_spi(Internal) @testable import RevenueCatUI
 
 struct PaywallValidationTesterView: View {
     var offeringId: String? = ProcessInfo.processInfo.environment["OFFERING_ID"]
@@ -28,7 +28,6 @@ struct PaywallValidationTesterView: View {
                             PaywallView(
                                 configuration: .init(
                                     offering: offering,
-                                    customerInfo: TestData.customerInfo,
                                     mode: .default,
                                     fonts: DefaultPaywallFontProvider(),
                                     introEligibility: .producing(eligibility: .eligible),

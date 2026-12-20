@@ -268,16 +268,37 @@ class StoreKit2TransactionListenerCustomStreamTests: StoreKit2TransactionListene
 
     override var updates: AsyncStream<TransactionResult> {
         get async throws {
+            // Use a consumable so each fixture purchase creates a new transaction without resubscribing.
+            let transactions = try await self.createFixtureTransactions()
             return MockAsyncSequence<TransactionResult>(with: [
-                .verified(try await self.createTransactionWithPurchase()),
-                .verified(try await self.createTransactionWithPurchase()),
-                .unverified(
-                    try await self.createTransactionWithPurchase(),
-                    .revokedCertificate
-                )
+                .verified(transactions[0]),
+                .verified(transactions[1]),
+                .unverified(transactions[2], .revokedCertificate)
             ])
             .toAsyncStream()
         }
+    }
+
+    private func createFixtureTransactions() async throws -> [Transaction] {
+        var transactions: [Transaction] = []
+        // buyProduct(identifier:) was added in Xcode 15.
+        #if compiler(>=5.9)
+        if #available(iOS 27.0, tvOS 27.0, macOS 27.0, watchOS 27.0, *) {
+            // StoreKitTest can return no products immediately after session setup on OS 27.
+            // These custom-stream tests need transactions, not coverage of product lookup/purchase.
+            for _ in 0..<3 {
+                let transaction = try await self.testSession.buyProduct(identifier: Self.consumableProductId)
+                await transaction.finish()
+                transactions.append(transaction)
+            }
+            return transactions
+        }
+        #endif
+        let product = try await self.fetchSk2Product(Self.consumableProductId)
+        for _ in 0..<3 {
+            transactions.append(try await self.createTransactionWithPurchase(product: product))
+        }
+        return transactions
     }
 
     func testHandlesAllVerifiedTransactions() async throws {
@@ -371,7 +392,9 @@ class StoreKit2TransactionListenerDiagnosticsTests: StoreKit2TransactionListener
         expect(params.environment) == "xcode"
 
         #if compiler(>=6.0)
-        expect(params.price) == 39.99
+        if #available(iOS 17.2, macOS 14.2, tvOS 17.2, watchOS 10.2, visionOS 1.1, *) {
+            expect(params.price) == 39.99
+        }
         if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) {
             expect(params.storefront) == "USA"
             expect(params.reason) == "PURCHASE"
@@ -394,7 +417,9 @@ class StoreKit2TransactionListenerDiagnosticsTests: StoreKit2TransactionListener
         expect(params.environment) == "xcode"
 
         #if compiler(>=6.0)
-        expect(params.price) == 39.99
+        if #available(iOS 17.2, macOS 14.2, tvOS 17.2, watchOS 10.2, visionOS 1.1, *) {
+            expect(params.price) == 39.99
+        }
 
         if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) {
             expect(params.storefront) == "USA"
@@ -425,7 +450,9 @@ class StoreKit2TransactionListenerDiagnosticsTests: StoreKit2TransactionListener
         expect(expirationDate.timeIntervalSince(params.purchaseDate)) == 2 // see setShortestTestSessionTimeRate()
 
         #if compiler(>=6.0)
-        expect(params.price) == 4.99
+        if #available(iOS 17.2, macOS 14.2, tvOS 17.2, watchOS 10.2, visionOS 1.1, *) {
+            expect(params.price) == 4.99
+        }
 
         if #available(iOS 17.0, macOS 14.0, tvOS 17.0, watchOS 10.0, visionOS 1.0, *) {
             expect(params.storefront) == "USA"

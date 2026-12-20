@@ -41,7 +41,7 @@ import Foundation
             fontWeight: FontWeight = .regular,
             color: ColorScheme,
             backgroundColor: ColorScheme? = nil,
-            size: Size = .init(width: .fill, height: .fit),
+            size: Size = .init(width: .fill, height: .fit(nil)),
             padding: Padding = .zero,
             margin: Padding = .zero,
             fontSize: CGFloat = 16,
@@ -193,7 +193,7 @@ import Foundation
             fontWeightInt.map { PaywallComponent.fontWeightFrom(integer: $0) } ?? fontWeight
         }
         public init(
-            visible: Bool? = true,
+            visible: Bool? = nil,
             name: String? = nil,
             text: LocalizationKey? = nil,
             fontName: String? = nil,

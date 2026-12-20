@@ -34,12 +34,35 @@ struct VideoPlayerView: View {
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
+    #if DEBUG
+    @Environment(\.isRunningSnapshots)
+    private var isRunningSnapshots
+    #endif
+
     var body: some View {
+        #if DEBUG
+        self.videoPlayer(
+            shouldAutoPlay: self.shouldAutoPlay && !self.reduceMotion && !self.isRunningSnapshots
+        )
+            .overlay {
+                if self.isRunningSnapshots {
+                    // Keep the real player in the layout, but hide frames that vary with loading and playback timing.
+                    StaticVideoPoster()
+                }
+            }
+        #else
+        self.videoPlayer(shouldAutoPlay: self.shouldAutoPlay && !self.reduceMotion)
+        #endif
+    }
+
+    @ViewBuilder
+    private func videoPlayer(shouldAutoPlay: Bool) -> some View {
 #if os(macOS)
         if showControls {
             ViewWithControls(
                 url: videoURL,
-                shouldAutoPlay: shouldAutoPlay && !reduceMotion,
+                shouldAutoPlay: shouldAutoPlay,
+                contentMode: contentMode,
                 loopVideo: loopVideo,
                 muteAudio: muteAudio
             )
@@ -48,7 +71,7 @@ struct VideoPlayerView: View {
             // WIP: Need to create a macOS version of the view with controls and a clear background.
             VideoPlayerNSView(
                 videoURL: videoURL,
-                shouldAutoPlay: shouldAutoPlay && !reduceMotion,
+                shouldAutoPlay: shouldAutoPlay,
                 contentMode: contentMode,
                 loopVideo: loopVideo,
                 muteAudio: muteAudio
@@ -60,7 +83,8 @@ struct VideoPlayerView: View {
         // Additionally, setting the action at end to .none will prevent them from displaying before looping.
         ViewWithControls(
             url: videoURL,
-            shouldAutoPlay: shouldAutoPlay && !reduceMotion,
+            shouldAutoPlay: shouldAutoPlay,
+            contentMode: contentMode,
             loopVideo: loopVideo,
             muteAudio: muteAudio,
             actionAtEnd: (showControls && !loopVideo) ? .pause : .none
@@ -71,7 +95,7 @@ struct VideoPlayerView: View {
             // Controls require AVPlayerViewController for the playback UI.
             VideoPlayerUIView(
                 videoURL: videoURL,
-                shouldAutoPlay: shouldAutoPlay && !reduceMotion,
+                shouldAutoPlay: shouldAutoPlay,
                 contentMode: contentMode,
                 loopVideo: loopVideo,
                 muteAudio: muteAudio
@@ -82,7 +106,7 @@ struct VideoPlayerView: View {
             // AVPlayerController, whose KVO observers crash when fed an AVPlayerLooper-driven queue player.
             VideoPlayerLayerView(
                 videoURL: videoURL,
-                shouldAutoPlay: shouldAutoPlay && !reduceMotion,
+                shouldAutoPlay: shouldAutoPlay,
                 contentMode: contentMode,
                 loopVideo: loopVideo,
                 muteAudio: muteAudio
@@ -95,6 +119,9 @@ struct VideoPlayerView: View {
     private struct ViewWithControls: View {
         let notificationCenter: NotificationCenter = .default
         let player: AVPlayer
+        #if os(macOS)
+        let contentMode: ContentMode
+        #endif
         #if !os(watchOS)
         let looper: AVPlayerLooper?
         #else
@@ -104,6 +131,7 @@ struct VideoPlayerView: View {
         init(
             url: URL,
             shouldAutoPlay: Bool,
+            contentMode: ContentMode,
             loopVideo: Bool,
             muteAudio: Bool,
             actionAtEnd: AVPlayer.ActionAtItemEnd = .pause
@@ -130,6 +158,9 @@ struct VideoPlayerView: View {
             avPlayer.isMuted = muteAudio
 
             self.player = avPlayer
+            #if os(macOS)
+            self.contentMode = contentMode
+            #endif
 
             if shouldAutoPlay {
                 player.play()
@@ -150,6 +181,9 @@ struct VideoPlayerView: View {
         #endif
 
         var body: some View {
+            #if os(macOS)
+            MacVideoPlayerWithControls(player: player, contentMode: contentMode)
+            #else
             VideoPlayer(player: player)
             #if os(watchOS)
                 // This is less reliable than using the AVPlayerLooper.
@@ -161,12 +195,66 @@ struct VideoPlayerView: View {
                     }
                 }
             #endif
+            #endif
+        }
+    }
+
+    #if os(macOS)
+    private struct MacVideoPlayerWithControls: NSViewRepresentable {
+
+        let player: AVPlayer
+        let contentMode: ContentMode
+
+        func makeNSView(context: Context) -> AVPlayerView {
+            let view = AVPlayerView()
+            view.controlsStyle = .inline
+            return view
+        }
+
+        func updateNSView(_ view: AVPlayerView, context: Context) {
+            if view.player !== self.player {
+                view.player = self.player
+            }
+            let gravity: AVLayerVideoGravity = self.contentMode == .fill ? .resizeAspectFill : .resizeAspect
+            if view.videoGravity != gravity {
+                view.videoGravity = gravity
+            }
+        }
+
+    }
+    #endif
+
+}
+
+#if DEBUG
+/// Deterministic snapshot-only stand-in for remote video playback.
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+private struct StaticVideoPoster: View {
+
+    var body: some View {
+        ZStack {
+            Color.gray
+            Image(systemName: "play.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.white)
         }
     }
 
 }
+#endif
 
-// Removed macOS because Emerge was having issues ignoring UIKit for some reason
+private struct PaywallPageActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+extension EnvironmentValues {
+    var isPaywallPageActive: Bool {
+        get { self[PaywallPageActiveKey.self] }
+        set { self[PaywallPageActiveKey.self] = newValue }
+    }
+}
+
+// Removed macOS because SnapshotPreviews was not reliably ignoring UIKit.
 #if os(iOS) || os(watchOS)
 @available(iOS 18.0, watchOS 8.0, *)
 struct VideoViewPreviews: PreviewProvider {

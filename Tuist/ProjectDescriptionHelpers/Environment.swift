@@ -42,8 +42,9 @@ extension Environment {
         }
     }
 
-    /// Returns whether to include external test/dev dependencies (Nimble, SnapshotTesting, OHHTTPStubs, GoogleMobileAds, etc.)
-    /// and the projects that depend on them (RevenueCatTests, RevenueCatAdMob, AdMobIntegrationSample).
+    /// Returns whether to include external test/dev dependencies (Nimble, SnapshotTesting, OHHTTPStubs, GoogleMobileAds,
+    /// PrebidMobile, etc.) and the projects that depend on them (RevenueCatTests, RevenueCatAdMob, AdMobIntegrationSample,
+    /// RevenueCatAds).
     /// Defaults to `true`. Set `TUIST_INCLUDE_TEST_DEPENDENCIES=false` to skip them and speed up `tuist install` on CI.
     public static var includeTestDependencies: Bool {
         let envValue = ProcessInfo.processInfo.environment["TUIST_INCLUDE_TEST_DEPENDENCIES"] ?? "true"
@@ -112,10 +113,10 @@ extension Environment {
     /// Example usage:
     /// ```bash
     /// # Single argument
-    /// TUIST_LAUNCH_ARGUMENTS="-EnableWorkflowsEndpoint" tuist generate PaywallsTester
+    /// TUIST_LAUNCH_ARGUMENTS="-MyLaunchFlag" tuist generate PaywallsTester
     ///
     /// # Multiple arguments
-    /// TUIST_LAUNCH_ARGUMENTS="-EnableWorkflowsEndpoint -MyOtherFlag" tuist generate
+    /// TUIST_LAUNCH_ARGUMENTS="-MyLaunchFlag -MyOtherFlag" tuist generate
     /// ```
     public static var extraLaunchArguments: [String] {
         let value = ProcessInfo.processInfo.environment["TUIST_LAUNCH_ARGUMENTS"] ?? ""

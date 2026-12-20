@@ -7,6 +7,8 @@
 
 #if canImport(SwiftUI)
 
+import Foundation
+@_spi(Internal) import RevenueCat
 import SwiftUI
 
 enum UserInterfaceIdiom {
@@ -15,6 +17,7 @@ enum UserInterfaceIdiom {
     case pad
     case mac
     case watch
+    case vision
     case unknown
 
 }
@@ -60,7 +63,7 @@ private struct UserInterfaceIdiomEnvironmentKey: EnvironmentKey {
 #if DEBUG
 private struct RunningSnapshotsEnvironmentKey: EnvironmentKey {
 
-    static var defaultValue: Bool = false
+    static var defaultValue: Bool = ProcessInfo.isRunningForSnapshots
 
 }
 #endif
@@ -81,7 +84,7 @@ private extension UIDevice {
         case .carPlay: return .unknown
 
         #if swift(>=5.9)
-        case .vision: return .unknown
+        case .vision: return .vision
         #endif
 
         case .unspecified: fallthrough

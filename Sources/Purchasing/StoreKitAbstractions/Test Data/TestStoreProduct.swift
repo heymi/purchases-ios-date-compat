@@ -159,6 +159,16 @@ extension TestStoreProduct: StoreProductType {
 
     internal var productCategory: StoreProduct.ProductCategory { return self.productType.productCategory }
 
+    internal var multiSeatTieredPricing: MultiSeatTieredPricing? {
+        // Multiseat purchases are not supported for Test Store products.
+        nil
+    }
+
+    internal var supportsMultiSeatPurchase: Bool {
+        // Multiseat purchases are not supported for Test Store products.
+        false
+    }
+
     internal var priceFormatter: NumberFormatter? {
         return self.currencyCode.map {
             self.priceFormatterProvider.priceFormatterForSK2(withCurrencyCode: $0, locale: self.locale)

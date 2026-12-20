@@ -54,9 +54,9 @@ class StoreKit2ObserverModeIntegrationTests: StoreKit1ObserverModeIntegrationTes
 
         try await simulateAppDidBecomeActive()
 
-        try await self.verifyReceiptIsEventuallyPosted()
-        let customerInfo = try XCTUnwrap(self.purchasesDelegate.customerInfo)
+        let customerInfo = try await Self.waitForEntitlement { self.purchasesDelegate.customerInfo }
         try await self.verifyEntitlementWentThrough(customerInfo)
+        try await self.verifyReceiptIsEventuallyPosted(timeout: .seconds(30))
     }
 
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
@@ -68,10 +68,7 @@ class StoreKit2ObserverModeIntegrationTests: StoreKit1ObserverModeIntegrationTes
 
         try await self.manager.purchaseProductFromStoreKit2(productIdentifier: productID)
 
-        // swiftlint:disable:next force_try
-        try! await Task.sleep(nanoseconds: 3 * 1_000_000_000)
-
-        try await self.verifyReceiptIsEventuallyPosted()
+        try await self.verifyReceiptIsEventuallyPosted(timeout: .seconds(30))
     }
 
     /// Simulates the app becoming active by broadcasting the SystemInfo.applicationDidBecomeActiveNotification.
@@ -130,57 +127,66 @@ class StoreKit1ObserverModeWithExistingPurchasesTests: BaseStoreKitObserverModeI
 
     // MARK: - Transactions observation
 
-    private static var transactionsObservation: Task<Void, Never>?
+    private var transactionsObservation: Task<Void, Never>?
 
-    override class func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await self.configureTestSession()
 
-        Self.transactionsObservation?.cancel()
-        Self.transactionsObservation = Task {
+        self.transactionsObservation = Task {
             // Silence warning in tests:
             // "Making a purchase without listening for transaction updates risks missing successful purchases.
             for await _ in Transaction.updates {}
         }
     }
 
-    override class func tearDown() {
-        Self.transactionsObservation?.cancel()
-        Self.transactionsObservation = nil
+    override func tearDown() async throws {
+        self.transactionsObservation?.cancel()
+        self.transactionsObservation = nil
 
-        super.tearDown()
-    }
-
-    override func setUp() async throws {
-        // Not calling `super.setUp` so each test can
-        // do something else before initializing SDK.
+        try await super.tearDown()
     }
 
     func testDoesNotSyncExistingSK1Purchases() async throws {
-        // 1. Create `SKTestSession`
-        try await self.configureTestSession()
+        // 1. Purchase product directly from StoreKit
+        let transaction = try await self.manager.purchaseProductFromStoreKit1()
+        try await self.waitUntilNoUnfinishedTransactions(timeout: .seconds(30))
+        await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(
+            StoreTransaction(sk1Transaction: transaction)
+        )
 
-        // 2. Purchase product directly from StoreKit
-        try await self.manager.purchaseProductFromStoreKit1()
-
-        // 3. Configure SDK
+        // 2. Configure SDK
         try await super.setUp()
 
-        // 4. Sync customer info
+        // 3. Sync customer info
         let info = try await self.purchases.customerInfo(fetchPolicy: .fetchCurrent)
         self.assertNoPurchases(info)
     }
 
     func testDoesNotSyncExistingSK2Purchases() async throws {
-        // 1. Create `SKTestSession`
-        try await self.configureTestSession()
+        // 1. Purchase product directly from StoreKit
+        let manager = ObserverModeManager(finishTransactions: false)
+        let result = try await manager.purchaseProductFromStoreKit2()
+        let transaction = try XCTUnwrap(result.verificationResult?.underlyingTransaction)
 
-        // 2. Purchase product directly from StoreKit
-        try await self.manager.purchaseProductFromStoreKit2()
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { transactions in
+                transactions.contains { $0.underlyingTransaction.id == transaction.id }
+            },
+            description: "Purchased transaction did not appear in StoreKit's unfinished queue"
+        )
+        await transaction.finish()
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { transactions in
+                !transactions.contains { $0.underlyingTransaction.id == transaction.id }
+            },
+            description: "Purchased transaction remained in StoreKit's unfinished queue"
+        )
+        await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(transaction)
 
-        // 3. Configure SDK
+        // 2. Configure SDK
         try await super.setUp()
 
-        // 4. Sync customer info
+        // 3. Sync customer info
         let info = try await self.purchases.customerInfo(fetchPolicy: .fetchCurrent)
         self.assertNoPurchases(info)
     }

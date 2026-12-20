@@ -16,9 +16,10 @@ class MockSystemInfo: SystemInfo {
     var stubbedIsApplicationBackgrounded: Bool?
     var stubbedIsSandbox: Bool?
     var stubbedIsDebugBuild: Bool?
-    var stubbedWorkflowsEndpointEnabled: Bool?
+    var stubbedRemoteConfigEnabled: Bool?
     var stubbedStorefront: StorefrontType?
     var stubbedApiKeyValidationResult: Configuration.APIKeyValidationResult?
+    var stubbedIsRunningInSimulator: Bool?
 
     convenience init(platformInfo: Purchases.PlatformInfo? = nil,
                      finishTransactions: Bool,
@@ -29,6 +30,9 @@ class MockSystemInfo: SystemInfo {
                      apiKeyValidationResult: Configuration.APIKeyValidationResult = .validApplePlatform,
                      responseVerificationMode: Signing.ResponseVerificationMode = .disabled,
                      dangerousSettings: DangerousSettings,
+                     useExternalPurchaseCustomLinks: Bool = false,
+                     enableExternalPurchasesInSimulator: Bool = true,
+                     deviceIdentifierCollectionMode: DeviceIdentifierCollectionMode = .automatic,
                      clock: ClockType = TestClock(),
                      preferredLocalesProvider: PreferredLocalesProvider = .mock()) {
         self.init(platformInfo: platformInfo,
@@ -39,6 +43,9 @@ class MockSystemInfo: SystemInfo {
                   apiKeyValidationResult: apiKeyValidationResult,
                   responseVerificationMode: responseVerificationMode,
                   dangerousSettings: dangerousSettings,
+                  useExternalPurchaseCustomLinks: useExternalPurchaseCustomLinks,
+                  enableExternalPurchasesInSimulator: enableExternalPurchasesInSimulator,
+                  deviceIdentifierCollectionMode: deviceIdentifierCollectionMode,
                   isAppBackgrounded: false,
                   clock: clock,
                   preferredLocalesProvider: preferredLocalesProvider)
@@ -53,6 +60,9 @@ class MockSystemInfo: SystemInfo {
                      apiKey: String = "mock_api_key",
                      apiKeyValidationResult: Configuration.APIKeyValidationResult = .validApplePlatform,
                      responseVerificationMode: Signing.ResponseVerificationMode = .disabled,
+                     useExternalPurchaseCustomLinks: Bool = false,
+                     enableExternalPurchasesInSimulator: Bool = true,
+                     deviceIdentifierCollectionMode: DeviceIdentifierCollectionMode = .automatic,
                      clock: ClockType = TestClock(),
                      preferredLocalesProvider: PreferredLocalesProvider = .mock()) {
         let dangerousSettings = DangerousSettings(
@@ -71,6 +81,9 @@ class MockSystemInfo: SystemInfo {
                   apiKeyValidationResult: apiKeyValidationResult,
                   responseVerificationMode: responseVerificationMode,
                   dangerousSettings: dangerousSettings,
+                  useExternalPurchaseCustomLinks: useExternalPurchaseCustomLinks,
+                  enableExternalPurchasesInSimulator: enableExternalPurchasesInSimulator,
+                  deviceIdentifierCollectionMode: deviceIdentifierCollectionMode,
                   clock: clock,
                   preferredLocalesProvider: preferredLocalesProvider)
     }
@@ -102,8 +115,10 @@ class MockSystemInfo: SystemInfo {
         return self.stubbedIsSandbox ?? super.isSandbox
     }
 
-    override var workflowsEndpointEnabled: Bool {
-        return self.stubbedWorkflowsEndpointEnabled ?? super.workflowsEndpointEnabled
+    override var remoteConfigEnabled: Bool {
+        guard !self.dangerousSettings.customEntitlementComputation else { return false }
+
+        return self.stubbedRemoteConfigEnabled ?? super.remoteConfigEnabled
     }
 
     override var isDebugBuild: Bool {
@@ -112,6 +127,10 @@ class MockSystemInfo: SystemInfo {
 
     override var storefront: StorefrontType? {
         return self.stubbedStorefront
+    }
+
+    override var isRunningInSimulator: Bool {
+        return self.stubbedIsRunningInSimulator ?? super.isRunningInSimulator
     }
 
     override var apiKeyValidationResult: Configuration.APIKeyValidationResult {

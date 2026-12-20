@@ -7,9 +7,20 @@
 
 import Foundation
 
-import RevenueCat
+@_spi(Internal) @_spi(Experimental) import RevenueCat
 import StoreKit
 import SwiftUI
+
+#if os(iOS) || os(tvOS) || VISION_OS
+import UIKit
+
+func checkUIApplicationSPIAPI() {
+    Task { @MainActor in
+        let _: UIViewController? = UIApplication.shared.currentPresentationViewController
+    }
+}
+
+#endif
 
 #if DEBUG && (os(iOS) || os(macOS) || VISION_OS)
 
@@ -61,6 +72,33 @@ struct PaywallViews: View {
         SubscriptionStoreView.forOffering(self.offering) {
             Text("Marketing content")
         }
+    }
+
+}
+
+#endif
+
+#if os(iOS) || os(macOS)
+
+@available(iOS 27.3, macOS 27.3, *)
+@available(tvOS, unavailable)
+@available(watchOS, unavailable)
+@available(visionOS, unavailable)
+struct MultiSeatSheetsViews: View {
+
+    @State private var storeProduct: StoreProduct?
+    @State private var package: Package?
+
+    var body: some View {
+        EmptyView()
+            .multiSeatInvitationSheet(storeProduct: self.$storeProduct)
+            .multiSeatInvitationSheet(storeProduct: self.$storeProduct) { (_: Result<Void, PublicError>) in }
+            .multiSeatInvitationSheet(package: self.$package)
+            .multiSeatInvitationSheet(package: self.$package) { (_: Result<Void, PublicError>) in }
+            .multiSeatDataSharingConsentSheet(storeProduct: self.$storeProduct)
+            .multiSeatDataSharingConsentSheet(storeProduct: self.$storeProduct) { (_: Result<Void, PublicError>) in }
+            .multiSeatDataSharingConsentSheet(package: self.$package)
+            .multiSeatDataSharingConsentSheet(package: self.$package) { (_: Result<Void, PublicError>) in }
     }
 
 }

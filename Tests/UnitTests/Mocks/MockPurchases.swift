@@ -11,8 +11,14 @@
 //
 //  Created by Nacho Soto on 10/10/22.
 
-@testable import RevenueCat
+@_spi(Internal) @_spi(Experimental) @testable import RevenueCat
 import StoreKit
+
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 final class MockPurchases {
 
@@ -361,6 +367,134 @@ extension MockPurchases: PurchasesType {
         self.unimplemented()
     }
 
+    #if os(iOS) || os(macOS)
+
+    @available(iOS 27.3, macOS 27.3, *)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func multiSeatDataSharingConsentEligibility(
+        for storeProduct: StoreProduct
+    ) async throws -> MultiSeatDataSharingConsentEligibility {
+        self.unimplemented()
+    }
+
+    @available(iOS 27.3, macOS 27.3, *)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func multiSeatDataSharingConsentEligibility(
+        for package: Package
+    ) async throws -> MultiSeatDataSharingConsentEligibility {
+        self.unimplemented()
+    }
+
+    #endif
+
+    #if (os(iOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
+
+    @available(iOS 27.3, *)
+    @available(macOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatInvitationSheet(
+        for storeProduct: StoreProduct,
+        from viewController: UIViewController
+    ) async throws {
+        self.unimplemented()
+    }
+
+    @available(iOS 27.3, *)
+    @available(macOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatInvitationSheet(
+        for package: Package,
+        from viewController: UIViewController
+    ) async throws {
+        self.unimplemented()
+    }
+
+    @available(iOS 27.3, *)
+    @available(macOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatDataSharingConsentSheet(
+        for storeProduct: StoreProduct,
+        from viewController: UIViewController
+    ) async throws {
+        self.unimplemented()
+    }
+
+    @available(iOS 27.3, *)
+    @available(macOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatDataSharingConsentSheet(
+        for package: Package,
+        from viewController: UIViewController
+    ) async throws {
+        self.unimplemented()
+    }
+
+    #endif
+
+    #if os(macOS) && canImport(AppKit)
+
+    @available(macOS 27.3, *)
+    @available(iOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatInvitationSheet(
+        for storeProduct: StoreProduct,
+        from window: NSWindow
+    ) async throws {
+        self.unimplemented()
+    }
+
+    @available(macOS 27.3, *)
+    @available(iOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatInvitationSheet(
+        for package: Package,
+        from window: NSWindow
+    ) async throws {
+        self.unimplemented()
+    }
+
+    @available(macOS 27.3, *)
+    @available(iOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatDataSharingConsentSheet(
+        for storeProduct: StoreProduct,
+        from window: NSWindow
+    ) async throws {
+        self.unimplemented()
+    }
+
+    @available(macOS 27.3, *)
+    @available(iOS, unavailable)
+    @available(watchOS, unavailable)
+    @available(tvOS, unavailable)
+    @available(visionOS, unavailable)
+    func presentMultiSeatDataSharingConsentSheet(
+        for package: Package,
+        from window: NSWindow
+    ) async throws {
+        self.unimplemented()
+    }
+
+    #endif
+
     var attribution: Attribution {
         self.unimplemented()
     }
@@ -487,6 +621,12 @@ extension MockPurchases: PurchasesType {
     }
 
     func getVirtualCurrencies(completion: @escaping (RevenueCat.VirtualCurrencies?, RevenueCat.PublicError?) -> Void) {
+        self.unimplemented()
+    }
+
+    func spendVirtualCurrencies(amounts: [String: Int],
+                                reference: String?,
+                                completion: @escaping (VirtualCurrencies?, PublicError?) -> Void) {
         self.unimplemented()
     }
 

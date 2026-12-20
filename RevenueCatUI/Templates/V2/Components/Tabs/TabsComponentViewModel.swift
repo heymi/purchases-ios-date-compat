@@ -19,11 +19,12 @@ import SwiftUI
 typealias PresentedTabsPartial = PaywallComponent.PartialTabsComponent
 
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-class TabsComponentViewModel {
+class TabsComponentViewModel: OfferEligibilityVisibilityDependency {
 
     private let component: PaywallComponent.TabsComponent
     let uiConfigProvider: UIConfigProvider
     private let presentedOverrides: PresentedOverrides<PresentedTabsPartial>?
+    let dependsOnOfferEligibility: Bool
 
     let controlStackViewModel: StackComponentViewModel
     let tabViewModels: [String: TabViewModel]
@@ -31,6 +32,16 @@ class TabsComponentViewModel {
     let tabContextNamesById: [String: String]
     let defaultTabId: String?
     let name: String?
+
+    /// The `TabControlContext` shared by every `LoadedTabsComponentView` backed by this view
+    /// model, so a `ViewThatFits` duplicate can't diverge from the tab the user actually selected.
+    lazy var tabControlContext = TabControlContext(
+        controlStackViewModel: self.controlStackViewModel,
+        tabIds: self.tabIds,
+        defaultTabId: self.defaultTabId,
+        name: self.name,
+        tabContextNamesById: self.tabContextNamesById
+    )
 
     /// State-store updates, dispatched when the selected tab changes
     /// (e.g. `{ "set": "<tab state key>", "to": "$value" }`, where `$value`
@@ -61,7 +72,9 @@ class TabsComponentViewModel {
         self.name = component.name
         self.uiConfigProvider = uiConfigProvider
 
-        self.presentedOverrides = self.component.overrides?.toPresentedOverrides(discardRules: discardRules)
+        let presentedOverrides = component.overrides?.toPresentedOverrides(discardRules: discardRules)
+        self.presentedOverrides = presentedOverrides
+        self.dependsOnOfferEligibility = presentedOverrides?.contains(where: \.dependsOnOfferEligibility) ?? false
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -72,11 +85,13 @@ class TabsComponentViewModel {
         isEligibleForPromoOffer: Bool,
         selectedPackageId: String?,
         customVariables: [String: CustomVariableValue],
+        windowSize: CGSize? = nil,
         colorScheme: ColorScheme
     ) -> TabsComponentStyle {
         let conditionContext = self.uiConfigProvider.conditionContext(
             selectedPackageId: selectedPackageId,
-            customVariables: customVariables
+            customVariables: customVariables,
+            windowSize: windowSize
         )
 
         let partial = PresentedTabsPartial.buildPartial(
@@ -102,6 +117,33 @@ class TabsComponentViewModel {
         )
     }
 
+    // swiftlint:disable:next function_parameter_count
+    func visible(
+        state: ComponentViewState,
+        condition: ScreenCondition,
+        isEligibleForIntroOffer: Bool,
+        isEligibleForPromoOffer: Bool,
+        selectedPackageId: String?,
+        customVariables: [String: CustomVariableValue],
+        windowSize: CGSize? = nil
+    ) -> Bool {
+        let conditionContext = self.uiConfigProvider.conditionContext(
+            selectedPackageId: selectedPackageId,
+            customVariables: customVariables,
+            windowSize: windowSize
+        )
+
+        let partial = PresentedTabsPartial.buildPartial(
+            state: state,
+            condition: condition,
+            isEligibleForIntroOffer: isEligibleForIntroOffer,
+            isEligibleForPromoOffer: isEligibleForPromoOffer,
+            conditionContext: conditionContext,
+            with: self.presentedOverrides
+        )
+        return partial?.visible ?? self.component.visible ?? true
+    }
+
 }
 
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
@@ -110,8 +152,12 @@ class TabViewModel {
     let tab: PaywallComponent.TabsComponent.Tab
     let uiConfigProvider: UIConfigProvider
     let stackViewModel: StackComponentViewModel
-    let defaultSelectedPackage: Package?
-    let packages: [Package]
+    private(set) lazy var packages = self.packageValidator.packages
+
+    /// Held rather than pre-resolved because a package's visibility can depend on custom variables and
+    /// offer eligibility, which are only known at render time.
+    private lazy var packageValidator = self.resolvePackageValidator()
+    private let resolvePackageValidator: () -> PackageValidator
 
     var name: String? {
         return self.tab.name
@@ -120,15 +166,48 @@ class TabViewModel {
     init(
         tab: PaywallComponent.TabsComponent.Tab,
         stackViewModel: StackComponentViewModel,
-        defaultSelectedPackage: Package?,
-        packages: [Package],
+        resolvePackageValidator: @escaping () -> PackageValidator,
         uiConfigProvider: UIConfigProvider
     ) {
         self.tab = tab
         self.stackViewModel = stackViewModel
-        self.defaultSelectedPackage = defaultSelectedPackage
-        self.packages = packages
+        self.resolvePackageValidator = resolvePackageValidator
         self.uiConfigProvider = uiConfigProvider
+    }
+
+    func defaultSelectedPackage(in context: PackageSelectionContext) -> Package? {
+        return self.packageValidator.defaultSelectedPackage(in: context)
+    }
+
+    func validatedSelection(
+        _ package: Package?,
+        in context: PackageSelectionContext,
+        offerEligibilityLoading: OfferEligibilityLoading,
+        offerEligibilityAvailability: OfferEligibilityAvailability
+    ) -> Package? {
+        guard let package,
+              self.packages.contains(where: { $0.identifier == package.identifier }),
+              self.packageValidator.couldBeRendering(
+                package,
+                in: context,
+                offerEligibilityLoading: offerEligibilityLoading,
+                offerEligibilityAvailability: offerEligibilityAvailability
+              ) else { return nil }
+        return package
+    }
+
+    func reconciledSelection(
+        current: Package?,
+        in context: PackageSelectionContext,
+        offerEligibilityLoading: OfferEligibilityLoading,
+        offerEligibilityAvailability: OfferEligibilityAvailability
+    ) -> Package? {
+        return self.packageValidator.reconciledSelection(
+            current: current,
+            in: context,
+            offerEligibilityLoading: offerEligibilityLoading,
+            offerEligibilityAvailability: offerEligibilityAvailability
+        )
     }
 
 }

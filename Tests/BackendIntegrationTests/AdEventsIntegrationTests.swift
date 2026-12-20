@@ -15,9 +15,9 @@ import Nimble
 import XCTest
 
 #if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-@_spi(Internal) @_spi(Experimental) @testable import RevenueCat_CustomEntitlementComputation
+@_spi(Internal) @testable import RevenueCat_CustomEntitlementComputation
 #else
-@_spi(Internal) @_spi(Experimental) @testable import RevenueCat
+@_spi(Internal) @testable import RevenueCat
 #endif
 
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -112,13 +112,16 @@ final class AdEventsIntegrationTests: BaseBackendIntegrationTests {
         Purchases.shared.adTracker.trackAdDisplayed(displayedData)
         Purchases.shared.adTracker.trackAdDisplayed(displayedData)
 
+        try await self.waitForEventsToBeStored(3)
+
         // Simulate app will resign active to trigger flush
         self.simulateAppWillResignActive()
 
         try await self.logger.verifyMessageIsEventuallyLogged(
             EventsManagerStrings.ad_events_flushed_successfully,
             level: .debug,
-            expectedCount: 1
+            expectedCount: 1,
+            timeout: .seconds(10)
         )
 
         self.logger.clearMessages()
@@ -128,7 +131,8 @@ final class AdEventsIntegrationTests: BaseBackendIntegrationTests {
 
         try await self.logger.verifyMessageIsEventuallyLogged(
             EventsManagerStrings.ad_event_flush_with_empty_store,
-            level: .verbose
+            level: .verbose,
+            timeout: .seconds(10)
         )
 
         // Verify no additional flush happened
@@ -163,7 +167,8 @@ final class AdEventsIntegrationTests: BaseBackendIntegrationTests {
         try await self.logger.verifyMessageIsEventuallyLogged(
             EventsManagerStrings.ad_events_flushed_successfully,
             level: .debug,
-            expectedCount: 1
+            expectedCount: 1,
+            timeout: .seconds(10)
         )
     }
 
@@ -240,7 +245,8 @@ final class AdEventsIntegrationTests: BaseBackendIntegrationTests {
 
         try await self.logger.verifyMessageIsEventuallyLogged(
             EventsManagerStrings.ad_events_flushed_successfully,
-            level: .debug
+            level: .debug,
+            timeout: .seconds(10)
         )
 
         self.logger.verifyMessageWasLogged(

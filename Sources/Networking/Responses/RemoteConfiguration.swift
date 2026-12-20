@@ -7,11 +7,13 @@
 
 import Foundation
 
-/// The `/v2/config` configuration object.
+/// The `/v1/config` configuration object.
 ///
 /// This is returned by the remote config API either as the config JSON inside an `RCContainer`
 /// response or as the plain JSON HTTP response body.
 struct RemoteConfiguration: Equatable {
+
+    static let defaultDomain = "app"
 
     let domain: String
     /// Other domains the SDK should also sync to assemble the full configuration.
@@ -47,13 +49,16 @@ struct RemoteConfiguration: Equatable {
 
 extension RemoteConfiguration {
 
+    /// A single topic's items, keyed by item name.
+    typealias ConfigTopic = [String: ConfigItem]
+
     struct Topics: Equatable {
 
-        /// Changed topic bodies only: topic name to item name to config item.
-        let entries: [String: [String: ConfigItem]]
+        /// Changed topic bodies only: topic name to topic.
+        let entries: [String: ConfigTopic]
 
         init(
-            entries: [String: [String: ConfigItem]] = [:]
+            entries: [String: ConfigTopic] = [:]
         ) {
             self.entries = entries
         }
@@ -64,14 +69,15 @@ extension RemoteConfiguration {
     ///
     /// Items are arbitrary topic-specific JSON. `blob_ref` and `prefetch` are the only
     /// reserved keys the SDK interprets; every other key is preserved in `content`.
-    /// Payloads may be inline in `content` or external via `blobRef`, depending on what
-    /// the server chooses for a given response.
+    /// An item's blob payload is addressed by `blobRef`; `content` is the inline topic
+    /// metadata exposed through the topic index, not blob bytes returned by `blobData`.
     struct ConfigItem: Codable, Equatable {
         /// When present, the item's payload is an external static blob addressed by this ref.
         let blobRef: String?
         /// When true, the SDK should proactively cache this item's blob.
         let prefetch: Bool
-        /// Topic-specific item content, excluding the reserved `blob_ref` and `prefetch` keys.
+        /// Topic-specific item content with wire keys preserved exactly, excluding the reserved
+        /// `blob_ref` and `prefetch` keys.
         let content: [String: AnyDecodable]
 
         init(
@@ -85,32 +91,42 @@ extension RemoteConfiguration {
         }
 
         init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: DynamicCodingKey.self)
+            // String-keyed dictionaries bypass the decoder's key strategy. Topic metadata is a dynamic wire
+            // contract, so snake_case keys and opaque identifiers must not be converted to Swift-style names.
+            var item = try decoder.singleValueContainer().decode([String: AnyDecodable].self)
 
-            self.blobRef = try? container.decode(String.self, forKey: Self.blobRefKey)
-            self.prefetch = (try? container.decode(Bool.self, forKey: Self.prefetchKey)) ?? false
-
-            self.content = try container.allKeys.reduce(into: [String: AnyDecodable]()) { content, key in
-                guard key != Self.blobRefKey, key != Self.prefetchKey else { return }
-                content[key.stringValue] = try container.decode(AnyDecodable.self, forKey: key)
+            if case let .string(blobRef)? = item.removeValue(forKey: Self.blobRefKey) {
+                self.blobRef = blobRef
+            } else {
+                self.blobRef = nil
             }
+
+            if case let .bool(prefetch)? = item.removeValue(forKey: Self.prefetchKey) {
+                self.prefetch = prefetch
+            } else {
+                self.prefetch = false
+            }
+
+            self.content = item
         }
 
         func encode(to encoder: Encoder) throws {
-            var container = encoder.container(keyedBy: DynamicCodingKey.self)
-            for (key, value) in self.content {
-                try container.encode(value, forKey: DynamicCodingKey(key))
-            }
+            // Encode through a string-keyed dictionary so opaque topic keys bypass the encoder's key strategy.
+            // This is required for audience predicate hashes, whose exact spelling is part of their identity.
+            var item = self.content
             if let blobRef = self.blobRef {
-                try container.encode(blobRef, forKey: Self.blobRefKey)
+                item[Self.blobRefKey] = .string(blobRef)
             }
             if self.prefetch {
-                try container.encode(self.prefetch, forKey: Self.prefetchKey)
+                item[Self.prefetchKey] = .bool(self.prefetch)
             }
+
+            var container = encoder.singleValueContainer()
+            try container.encode(item)
         }
 
-        private static let blobRefKey = DynamicCodingKey("blobRef")
-        private static let prefetchKey = DynamicCodingKey("prefetch")
+        private static let blobRefKey = "blob_ref"
+        private static let prefetchKey = "prefetch"
 
     }
 
@@ -141,6 +157,8 @@ extension RemoteConfiguration: Codable {
 
 }
 
+extension RemoteConfiguration: HTTPResponseBody {}
+
 extension RemoteConfiguration.Topics: Codable {
 
     init(from decoder: Decoder) throws {
@@ -151,6 +169,15 @@ extension RemoteConfiguration.Topics: Codable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(self.entries)
+    }
+
+}
+
+extension RemoteConfiguration.Topics {
+
+    /// All blob refs referenced by this topic collection.
+    var blobRefs: Set<String> {
+        return Set(self.entries.values.flatMap { $0.values.compactMap(\.blobRef) })
     }
 
 }

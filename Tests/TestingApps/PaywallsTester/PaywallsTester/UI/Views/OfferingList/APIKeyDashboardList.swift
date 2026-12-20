@@ -5,11 +5,12 @@
 //  Created by Nacho Soto on 7/27/23.
 //
 
-@_spi(Internal) import RevenueCat
 #if DEBUG
-@testable import RevenueCatUI
+@_spi(Internal) @testable import RevenueCat
+@_spi(Internal) @testable import RevenueCatUI
 #else
-import RevenueCatUI
+@_spi(Internal) import RevenueCat
+@_spi(Internal) import RevenueCatUI
 #endif
 import SwiftUI
 #if canImport(UIKit)
@@ -18,13 +19,41 @@ import UIKit
 
 struct APIKeyDashboardList: View {
 
-    fileprivate struct Template: Hashable {
-        var name: String?
+    fileprivate enum PaywallSection: Hashable, Comparable {
+        case legacy(templateName: String)
+        case components
+        case noPaywall
+
+        init(hasPaywall: Bool, legacyTemplateName: String?) {
+            guard hasPaywall else {
+                self = .noPaywall
+                return
+            }
+
+            if let legacyTemplateName {
+                self = .legacy(templateName: legacyTemplateName)
+            } else {
+                self = .components
+            }
+        }
+
+        init(offering: Offering) {
+            self.init(
+                hasPaywall: offering.hasPaywall,
+                legacyTemplateName: offering.paywall?.templateName
+            )
+        }
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            if lhs == .noPaywall { return false }
+            if rhs == .noPaywall { return true }
+            return lhs.description < rhs.description
+        }
     }
 
     fileprivate struct Data: Hashable {
-        var sections: [Template]
-        var offeringsBySection: [Template: [Offering]]
+        var sections: [PaywallSection]
+        var offeringsBySection: [PaywallSection: [Offering]]
     }
 
     fileprivate struct PresentedPaywall: Hashable {
@@ -59,6 +88,20 @@ struct APIKeyDashboardList: View {
     @State
     private var presentedWorkflowExitOffer: Offering?
 
+    #if DEBUG && !os(tvOS)
+    @State
+    private var workflowRows: [WorkflowRow] = []
+
+    @State
+    private var presentedWorkflowSheet: PresentedWorkflow?
+
+    @State
+    private var presentedWorkflowFull: PresentedWorkflow?
+
+    @State
+    private var workflowLoadError: String?
+    #endif
+
     @State
     private var isLoadingPaywall: Bool = false
 
@@ -75,13 +118,21 @@ struct APIKeyDashboardList: View {
         ZStack {
             NavigationView {
                 self.content
-                    .navigationTitle("Live Paywalls")
+                    .navigationTitle(Self.title)
                     #if !os(macOS)
                     .navigationBarTitleDisplayMode(.inline)
                     #endif
                     .toolbar {
                         ToolbarItem(placement: .automatic) {
                             HStack(spacing: 16) {
+                                #if DEBUG && !os(tvOS) && !os(watchOS)
+                                Menu {
+                                    SimulatedFailuresPicker()
+                                } label: {
+                                    Image(systemName: "exclamationmark.icloud")
+                                }
+                                #endif
+
                                 Button {
                                     isShowingVariablesEditor = true
                                 } label: {
@@ -151,28 +202,24 @@ struct APIKeyDashboardList: View {
 
             let offeringsBySection = Dictionary(
                 grouping: offerings,
-                by: { Template(name: templateGroupName(offering: $0)) }
+                by: PaywallSection.init(offering:)
             )
+
+            #if DEBUG && !os(tvOS)
+            let workflowRows = await WorkflowRow.loadAll(offerings: offerings)
+            guard !Task.isCancelled else { return }
+            self.workflowRows = workflowRows
+            #endif
 
             self.offerings = .success(
                 .init(
-                    sections: Array(offeringsBySection.keys).sorted {
-                        switch ($0.name, $1.name) {
-                        case (nil, _): return false
-                        case (_, nil): return true
-                        default: return $0.description < $1.description
-                        }
-                    },
+                    sections: Array(offeringsBySection.keys).sorted(),
                     offeringsBySection: offeringsBySection
                 )
             )
         } catch let error as NSError {
             self.offerings = .failure(error)
         }
-    }
-
-    private func templateGroupName(offering: Offering) -> String? {
-        offering.paywall?.templateName ?? offering.paywallComponents?.data.templateName
     }
 
     @ViewBuilder
@@ -193,8 +240,13 @@ struct APIKeyDashboardList: View {
         }
     }
 
-    private func filteredOfferings(for template: Template, in data: Data) -> [Offering] {
-        let offerings = data.offeringsBySection[template] ?? []
+    private func filteredOfferings(for section: PaywallSection, in data: Data) -> [Offering] {
+        var offerings = data.offeringsBySection[section] ?? []
+        #if DEBUG && !os(tvOS)
+        // A claimed offering is opened through its flow in the Flows section.
+        let claimed = self.workflowRows.reduce(into: Set<String>()) { $0.formUnion($1.claimedOfferingIdentifiers) }
+        offerings.removeAll { claimed.contains($0.identifier) }
+        #endif
         guard !searchText.isEmpty else { return offerings }
         return offerings.filter {
             $0.id.localizedCaseInsensitiveContains(searchText) ||
@@ -205,9 +257,16 @@ struct APIKeyDashboardList: View {
 
     @ViewBuilder
     private func list(with data: Data) -> some View {
+        let firstPaywallSection = data.sections.first {
+            $0 != .noPaywall && !self.filteredOfferings(for: $0, in: data).isEmpty
+        }
         List {
-            ForEach(data.sections, id: \.self) { template in
-                let offerings = filteredOfferings(for: template, in: data)
+            #if DEBUG && !os(tvOS)
+            self.workflowsSection(data: data)
+            self.offeringFlowsSection(data: data)
+            #endif
+            ForEach(data.sections, id: \.self) { section in
+                let offerings = filteredOfferings(for: section, in: data)
                 if !offerings.isEmpty {
                     Section {
                         ForEach(offerings, id: \.id) { offering in
@@ -240,7 +299,7 @@ struct APIKeyDashboardList: View {
                                 #endif
                             } else {
                                 #if !os(watchOS)
-                                OfferButton(offering: offering) {
+                                OfferButton(offering: offering, detail: self.flowsUsingDescription(offering)) {
                                     self.isLoadingPaywall = true
                                     self.presentedPaywall = .init(offering: offering, mode: .workflow)
                                 }
@@ -259,12 +318,15 @@ struct APIKeyDashboardList: View {
                             }
                         }
                     } header: {
-                        Text(verbatim: template.description)
+                        SectionHeader(
+                            title: section.title,
+                            caption: section == firstPaywallSection || section == .noPaywall ? section.caption : nil
+                        )
                     }
                 }
             }
         }
-        .searchable(text: $searchText, prompt: "Search offerings")
+        .searchable(text: $searchText, prompt: "Search")
         .sheet(item: self.$presentedPaywall) { paywall in
             PaywallPresenter(offering: paywall.offering, mode: paywall.mode, introEligility: .eligible)
                 .onRestoreCompleted { _ in
@@ -273,7 +335,7 @@ struct APIKeyDashboardList: View {
                 .customPaywallVariables(self.customVariables)
                 .onAppear {
                     self.isLoadingPaywall = false
-                    if let errorInfo = paywall.offering.paywallComponents?.data.errorInfo {
+                    if let errorInfo = paywall.offering.internalPaywallComponents?.data.errorInfo {
                         print("Paywall V2 Error:", errorInfo.debugDescription)
                     }
                 }
@@ -287,22 +349,32 @@ struct APIKeyDashboardList: View {
                 .customPaywallVariables(self.customVariables)
                 .onAppear {
                     self.isLoadingPaywall = false
-                    if let errorInfo = paywall.offering.paywallComponents?.data.errorInfo {
+                    if let errorInfo = paywall.offering.internalPaywallComponents?.data.errorInfo {
                         print("Paywall V2 Error:", errorInfo.debugDescription)
                     }
                 }
         }
         #endif
                 .presentPaywallIfNeededModifier(offering: $offeringToPresent)
-                .presentPaywall(offering: $presentPaywallOffering, onDismiss: { })
+                .presentPaywall(offering: $presentPaywallOffering,
+                                urlOpened: { url in
+                                    print("Paywall Handler - onURLOpened: \(url)")
+                                },
+                                onDismiss: { })
                 // Uses offeringIdentifier content so workflow context resolves correctly.
                 // Exit offer is wired manually because presentPaywall doesn't support workflows yet.
                 .sheet(item: self.$presentWorkflowSheetOffering, onDismiss: self.handleWorkflowDismiss) { offering in
                     self.workflowPaywallView(for: offering)
                 }
+                #if os(macOS)
+                .sheet(item: self.$presentWorkflowFullOffering, onDismiss: self.handleWorkflowDismiss) { offering in
+                    self.workflowPaywallView(for: offering)
+                }
+                #else
                 .fullScreenCover(item: self.$presentWorkflowFullOffering, onDismiss: self.handleWorkflowDismiss) { offering in
                     self.workflowPaywallView(for: offering)
                 }
+                #endif
                 .sheet(item: self.$presentedWorkflowExitOffer) { exitOffering in
                     PaywallView(offering: exitOffering)
                         .customPaywallVariables(self.customVariables)
@@ -328,7 +400,165 @@ struct APIKeyDashboardList: View {
                         self.isLoadingPaywall = false
                     }
                 }
+                #if DEBUG && !os(tvOS)
+                .sheet(item: self.$presentedWorkflowSheet, onDismiss: self.handleWorkflowDismiss) { workflow in
+                    self.workflowPaywallView(for: workflow)
+                }
+                #if os(macOS)
+                .sheet(item: self.$presentedWorkflowFull, onDismiss: self.handleWorkflowDismiss) { workflow in
+                    self.workflowPaywallView(for: workflow)
+                }
+                #else
+                .fullScreenCover(item: self.$presentedWorkflowFull, onDismiss: self.handleWorkflowDismiss) { workflow in
+                    self.workflowPaywallView(for: workflow)
+                }
+                #endif
+                .alert(
+                    "Couldn't open flow",
+                    isPresented: .init(
+                        get: { self.workflowLoadError != nil },
+                        set: { if !$0 { self.workflowLoadError = nil } }
+                    ),
+                    actions: {},
+                    message: { Text(self.workflowLoadError ?? "") }
+                )
+                #endif
     }
+
+    #if DEBUG && !os(tvOS)
+    @ViewBuilder
+    private func workflowsSection(data: Data) -> some View {
+        let rows = self.filteredWorkflowRows.filter { !$0.isOfferingFlow }
+
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { row in
+                    Button {
+                        self.openWorkflow(row.id, fullScreen: false)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(row.name ?? row.id)
+                            Text(row.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(row.error == nil ? Color.secondary : Color.red)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    #if !os(watchOS)
+                    .contextMenu {
+                        Button {
+                            self.openWorkflow(row.id, fullScreen: false)
+                        } label: {
+                            Text("Sheet")
+                            Image(systemName: PaywallTesterViewMode.sheet.icon)
+                        }
+                        Button {
+                            self.openWorkflow(row.id, fullScreen: true)
+                        } label: {
+                            Text("Full screen")
+                            Image(systemName: PaywallTesterViewMode.fullScreen.icon)
+                        }
+                        // Opens like an app does, so the SDK resolves the flow from the offering.
+                        ForEach(row.claimedOfferingIdentifiers.sorted(), id: \.self) { identifier in
+                            if let offering = self.offering(identifier, in: data) {
+                                Section("By offering: \(identifier)") {
+                                    self.button(for: .workflow, offering: offering)
+                                    self.button(for: .presentWorkflow, offering: offering)
+                                }
+                            }
+                        }
+                    }
+                    #endif
+                }
+            } header: {
+                SectionHeader(
+                    title: "Flows",
+                    caption: "Opened by id. Long press a flow with an offering to open it by offering."
+                )
+            }
+        }
+    }
+
+    private var filteredWorkflowRows: [WorkflowRow] {
+        return self.searchText.isEmpty
+            ? self.workflowRows
+            : self.workflowRows.filter { $0.matches(self.searchText) }
+    }
+
+    @ViewBuilder
+    private func offeringFlowsSection(data: Data) -> some View {
+        let rows = self.filteredWorkflowRows.filter(\.isOfferingFlow)
+
+        if !rows.isEmpty {
+            Section {
+                ForEach(rows) { row in
+                    let offeringIdentifier = row.returnedOfferingIdentifier ?? ""
+                    Button {
+                        self.openOfferingFlow(offeringIdentifier, in: data)
+                    } label: {
+                        VStack(alignment: .leading) {
+                            Text(row.name ?? row.id)
+                            Text("Offering: \(offeringIdentifier)")
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } header: {
+                SectionHeader(
+                    title: "Offering flows",
+                    caption: "Return only an offering. Opens that offering, like an app."
+                )
+            }
+        }
+    }
+
+    private func offering(_ identifier: String, in data: Data) -> Offering? {
+        return data.offeringsBySection.values.joined().first { $0.identifier == identifier }
+    }
+
+    private func openOfferingFlow(_ identifier: String, in data: Data) {
+        guard let offering = self.offering(identifier, in: data) else {
+            self.workflowLoadError = "Offering '\(identifier)' is not in the offerings."
+            return
+        }
+        #if canImport(UIKit) && !os(watchOS)
+        OfferingFlowPresenter.present(offering, customVariables: self.customVariables)
+        #else
+        self.isLoadingPaywall = true
+        self.presentedPaywall = .init(offering: offering, mode: .workflow)
+        #endif
+    }
+
+    private func openWorkflow(_ workflowId: String, fullScreen: Bool) {
+        Task {
+            do {
+                let workflow = try await PresentedWorkflow.load(workflowId: workflowId)
+                if fullScreen {
+                    self.presentedWorkflowFull = workflow
+                } else {
+                    self.presentedWorkflowSheet = workflow
+                }
+            } catch {
+                self.workflowLoadError = error.localizedDescription
+            }
+        }
+    }
+
+    private func workflowPaywallView(for workflow: PresentedWorkflow) -> some View {
+        PaywallView(workflowContext: workflow.context, displayCloseButton: true)
+            .environment(\.workflowExitOfferOfferingBinding, self.$workflowExitOfferOffering)
+            .customPaywallVariables(self.customVariables)
+            .onURLOpened { url in
+                print("Paywall Handler - onURLOpened: \(url)")
+            }
+    }
+    #endif
 
     #if !os(watchOS)
     @ViewBuilder
@@ -371,15 +601,14 @@ struct APIKeyDashboardList: View {
 
     @ViewBuilder
     private func workflowPaywallView(for offering: Offering) -> some View {
-        PaywallView(configuration: .init(
-            content: .offeringIdentifier(offering.identifier, presentedOfferingContext: nil),
-            displayCloseButton: true,
-            purchaseHandler: .default()
-        ))
+        PaywallView(offeringIdentifier: offering.identifier, displayCloseButton: true)
         #if DEBUG
         .environment(\.workflowExitOfferOfferingBinding, self.$workflowExitOfferOffering)
         #endif
         .customPaywallVariables(self.customVariables)
+        .onURLOpened { url in
+            print("Paywall Handler - onURLOpened: \(url)")
+        }
         .onAppear {
             self.isLoadingPaywall = false
         }
@@ -420,8 +649,25 @@ struct APIKeyDashboardList: View {
         }
     }
 
+    private struct SectionHeader: View {
+        let title: String
+        let caption: String?
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: self.title)
+                if let caption {
+                    Text(verbatim: caption)
+                        .font(.caption)
+                        .textCase(nil)
+                }
+            }
+        }
+    }
+
     private struct OfferButton: View {
         let offering: Offering
+        var detail: String?
         let action: () -> Void
 
         var body: some View {
@@ -429,12 +675,12 @@ struct APIKeyDashboardList: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(self.offering.id)
-                        Text(self.offering.serverDescription)
+                        Text(self.detail ?? self.offering.serverDescription)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if let errorInfo = self.offering.paywallComponents?.data.errorInfo, !errorInfo.isEmpty {
+                    if let errorInfo = self.offering.internalPaywallComponents?.data.errorInfo, !errorInfo.isEmpty {
                         Image(systemName: "exclamationmark.circle.fill")
                             .foregroundStyle(Color.red)
                     }
@@ -446,6 +692,21 @@ struct APIKeyDashboardList: View {
         }
     }
 
+    private func flowsUsingDescription(_ offering: Offering) -> String? {
+        #if DEBUG && !os(tvOS)
+        let names = self.workflowRows.filter { $0.referencesOffering(offering.identifier) }.map { $0.name ?? $0.id }
+        return names.isEmpty ? nil : "Used by: \(names.joined(separator: ", "))"
+        #else
+        return nil
+        #endif
+    }
+
+    #if DEBUG && !os(tvOS)
+    static let title = "Flows"
+    #else
+    static let title = "Live Paywalls"
+    #endif
+
     #if targetEnvironment(macCatalyst)
     private static let modesInstructions = "Right click or ⌘ + click to open in different modes."
     #else
@@ -454,26 +715,42 @@ struct APIKeyDashboardList: View {
 
 }
 
-extension APIKeyDashboardList.Template: CustomStringConvertible {
+extension APIKeyDashboardList.PaywallSection: CustomStringConvertible {
 
     var description: String {
-        if let name = self.name {
-            if name == "components" {
-                return "V2"
+        switch self {
+        case let .legacy(templateName):
+            #if DEBUG
+            if let template = PaywallTemplate(rawValue: templateName) {
+                return template.name
             } else {
-                #if DEBUG
-                if let template = PaywallTemplate(rawValue: name) {
-                    return template.name
-                } else {
-                    return "Unrecognized template"
-                }
-                #else
-                return "Template \(name)"
-                #endif
+                return "Unrecognized template"
             }
-        } else {
+            #else
+            return "Template \(templateName)"
+            #endif
+        case .components:
+            return "V2"
+        case .noPaywall:
+            #if DEBUG && !os(tvOS)
+            return "Unclaimed offerings"
+            #else
             return "No paywall"
+            #endif
         }
+    }
+
+    var title: String {
+        return self == .noPaywall ? self.description : "Paywalls · \(self.description)"
+    }
+
+    var caption: String {
+        guard self == .noPaywall else { return "Paywalls attached directly to an offering." }
+        #if DEBUG && !os(tvOS)
+        return "No paywall or flow attached. Opens the fallback."
+        #else
+        return "No paywall attached."
+        #endif
     }
 
 }
@@ -493,6 +770,9 @@ private struct PresentPaywallIfNeededModifier: ViewModifier {
         if let offering = offering {
             content.presentPaywallIfNeeded(offering: offering,
                                          shouldDisplay: { _ in true },
+                                         urlOpened: { url in
+                                             print("Paywall Handler - onURLOpened: \(url)")
+                                         },
                                          onDismiss: { self.offering = nil })
         } else {
             content
@@ -505,3 +785,24 @@ private extension View {
         self.modifier(PresentPaywallIfNeededModifier(offering: offering))
     }
 }
+
+#if DEBUG && !os(tvOS) && !os(watchOS)
+/// Picks the API source outage the SDK simulates. The choice is persisted and applies from the next request.
+private struct SimulatedFailuresPicker: View {
+
+    @AppStorage(Configuration.simulatedFailuresModeKey)
+    private var mode: SimulatedHostFailures.Mode = .none
+
+    var body: some View {
+        Text("Applies from the next request. Ignored when a proxy URL is set.")
+
+        Picker("Simulated API failures", selection: self.$mode) {
+            ForEach(SimulatedHostFailures.Mode.allCases) { mode in
+                Text(mode.label).tag(mode)
+            }
+        }
+        .pickerStyle(.inline)
+    }
+
+}
+#endif

@@ -130,14 +130,6 @@ Records Paywall template screenshots and pushes them to the repository at target
 
 Records screenshots for paywalls
 
-### ios build_paywalls_tester_for_emerge
-
-```sh
-[bundle exec] fastlane ios build_paywalls_tester_for_emerge
-```
-
-Build the Paywalls Test app for Emerge Snapshots
-
 ### ios test_ios
 
 ```sh
@@ -241,22 +233,6 @@ replace API KEY for installation and integration tests
 ```
 
 Create XCFramework, and create GitHub release
-
-### ios push_revenuecat_pod
-
-```sh
-[bundle exec] fastlane ios push_revenuecat_pod
-```
-
-Release to CocoaPods
-
-### ios push_revenuecatui_pod
-
-```sh
-[bundle exec] fastlane ios push_revenuecatui_pod
-```
-
-Release to CocoaPods
 
 ### ios tag_current_branch
 

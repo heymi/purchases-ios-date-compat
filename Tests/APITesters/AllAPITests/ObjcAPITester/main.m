@@ -6,9 +6,9 @@
 //
 
 #import <Foundation/Foundation.h>
-#import "RCAdTrackerAPI.h"
 #import "RCAttributionAPI.h"
 #import "RCAttributionNetworkAPI.h"
+#import "RCAuthenticationAPI.h"
 #import "RCBillingPlanTypeAPI.h"
 #import "RCConfigurationAPI.h"
 #import "RCCustomerInfoAPI.h"
@@ -28,6 +28,9 @@
 #import "RCRefundRequestStatusAPI.h"
 #import "RCPurchasesDiagnosticsAPI.h"
 #import "RCStorefrontAPI.h"
+#import "RCMultiSeatTieredPricingAPI.h"
+#import "RCMultiSeatPriceTierAPI.h"
+#import "RCMultiSeatDataSharingConsentEligibilityAPI.h"
 #import "RCStoreProductAPI.h"
 #import "RCStoreProductDiscountAPI.h"
 #import "RCSubscriptionPeriodAPI.h"
@@ -40,8 +43,6 @@
 
 int main(int argc, const char * argv[]) {
     @autoreleasepool {
-
-        [RCAdTrackerAPI checkAPI];
 
         [RCAttributionAPI checkAPI];
         [RCAttributionNetworkAPI checkEnums];
@@ -74,6 +75,8 @@ int main(int argc, const char * argv[]) {
         [RCPurchasesAPI checkConstants];
         [RCPurchasesAPI checkEnums];
 
+        [RCAuthenticationAPI checkAPI];
+
         [RCConfigurationAPI checkAPI];
 
         [RCDangerousSettingsAPI checkAPI];
@@ -85,6 +88,10 @@ int main(int argc, const char * argv[]) {
         [RCPurchasesDiagnosticsAPI checkAPI];
 
         [RCStorefrontAPI checkAPI];
+
+        [RCMultiSeatTieredPricingAPI checkAPI];
+        [RCMultiSeatPriceTierAPI checkAPI];
+        [RCMultiSeatDataSharingConsentEligibilityAPI checkAPI];
 
         [RCStoreProductAPI checkAPI];
 

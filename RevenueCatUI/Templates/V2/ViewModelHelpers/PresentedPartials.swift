@@ -56,6 +56,10 @@ struct ConditionContext {
     /// Declared defaults for state keys, used when a key has no value in the store snapshot.
     let stateDefaults: [String: PaywallComponent.ConditionValue]
 
+    /// The paywall's rendered bounds, for window size condition evaluation.
+    /// `nil` when unknown, in which case window size conditions never match.
+    let windowSize: CGSize?
+
     /// Creates a context with the given parameters.
     /// Developer-provided `customVariables` take priority over `defaultCustomVariables` from the dashboard.
     init(
@@ -63,12 +67,14 @@ struct ConditionContext {
         customVariables: [String: CustomVariableValue] = [:],
         defaultCustomVariables: [String: CustomVariableValue] = [:],
         stateValues: [String: PaywallComponent.ConditionValue] = [:],
-        stateDefaults: [String: PaywallComponent.ConditionValue] = [:]
+        stateDefaults: [String: PaywallComponent.ConditionValue] = [:],
+        windowSize: CGSize? = nil
     ) {
         self.selectedPackageId = selectedPackageId
         self.customVariables = defaultCustomVariables.merging(customVariables) { _, developer in developer }
         self.stateValues = stateValues
         self.stateDefaults = stateDefaults
+        self.windowSize = windowSize
     }
 
 }
@@ -207,9 +213,52 @@ extension PresentedPartial {
                 stateDefaults: conditionContext.stateDefaults
             )
 
+        // Window size conditions
+        case .windowWidth(let conditionOperator, let value):
+            guard let windowSize = conditionContext.windowSize else { return false }
+            return evaluateComparison(
+                actual: windowSize.width,
+                expected: value,
+                operator: conditionOperator
+            )
+        case .windowHeight(let conditionOperator, let value):
+            guard let windowSize = conditionContext.windowSize else { return false }
+            return evaluateComparison(
+                actual: windowSize.height,
+                expected: value,
+                operator: conditionOperator
+            )
+        case .windowAspectRatio(let conditionOperator, let value):
+            guard let windowSize = conditionContext.windowSize, windowSize.height > 0 else { return false }
+            return evaluateComparison(
+                actual: windowSize.width / windowSize.height,
+                expected: value,
+                operator: conditionOperator
+            )
+
         // Unknown/unsupported conditions never match
         case .unsupported:
             return false
+        }
+    }
+
+    private static func evaluateComparison(
+        actual: CGFloat,
+        expected: Double,
+        operator conditionOperator: PaywallComponent.ComparisonOperator
+    ) -> Bool {
+        let actualValue = Double(actual)
+        switch conditionOperator {
+        case .greaterThanOrEqual:
+            return actualValue >= expected
+        case .greaterThan:
+            return actualValue > expected
+        case .lessThanOrEqual:
+            return actualValue <= expected
+        case .lessThan:
+            return actualValue < expected
+        case .equal:
+            return doublesMatch(actualValue, expected)
         }
     }
 
@@ -418,6 +467,16 @@ extension Array {
 
 // MARK: - Unsupported Condition Validation
 
+extension PaywallComponentsData.PaywallComponentsConfig {
+
+    func containsUnsupportedConditions() -> Bool {
+        self.stack.containsUnsupportedConditions() ||
+        self.header?.stack.containsUnsupportedConditions() == true ||
+        self.stickyFooter.map { PaywallComponent.stickyFooter($0).containsUnsupportedConditions() } == true
+    }
+
+}
+
 extension PaywallComponent {
 
     // swiftlint:disable:next cyclomatic_complexity
@@ -436,7 +495,7 @@ extension PaywallComponent {
         case .button(let component):
             if component.overrides?.hasUnsupportedCondition() == true { return true }
             if component.stack.containsUnsupportedConditions() { return true }
-            if case let .navigateTo(.sheet(sheet)) = component.action {
+            if case let .navigateTo(.sheet(sheet)) = component.action, let sheet {
                 return sheet.stack.containsUnsupportedConditions()
             }
             return false
@@ -446,7 +505,8 @@ extension PaywallComponent {
         case .purchaseButton(let component):
             return component.stack.containsUnsupportedConditions()
         case .stickyFooter(let component):
-            return component.stack.containsUnsupportedConditions()
+            return component.overrides?.hasUnsupportedCondition() == true ||
+                component.stack.containsUnsupportedConditions()
         case .timeline(let component):
             return component.containsUnsupportedConditions()
         case .tabs(let component):
@@ -461,6 +521,8 @@ extension PaywallComponent {
             return component.containsUnsupportedConditions()
         case .countdown(let component):
             return component.containsUnsupportedConditions()
+        case .webView(let component):
+            return component.overrides?.hasUnsupportedCondition() == true
         case .fallbackHeader:
             return false
         }

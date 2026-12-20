@@ -38,14 +38,18 @@ extension PaywallPresentationMode {
 
 }
 
-/// Contains the `PerformPurchase` and `PerformRestore` blocks that are executed when
+/// Contains the purchase and restore callbacks that are executed when
 /// ``Purchases/purchasesAreCompletedBy`` is ``PurchasesAreCompletedBy/myApp``.
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 public struct MyAppPurchaseLogic {
 
     /// When ``Purchases/purchasesAreCompletedBy`` is ``PurchasesAreCompletedBy/myApp``, this is the app-defined
-    /// callback method that performs the purchase.
+    /// callback method that performs the purchase. Calling this package-only callback directly does not
+    /// provide a promotional offer; paywalls use ``performPurchaseWithContext`` instead.
     public let performPurchase: PerformPurchase
+
+    /// The app-defined purchase callback, including the offer selected by the paywall.
+    public let performPurchaseWithContext: PerformPurchaseWithContext
 
     /// When  ``Purchases/purchasesAreCompletedBy`` is ``PurchasesAreCompletedBy/myApp``, this is the app-defined
     /// callback method that performs the restore.
@@ -53,8 +57,24 @@ public struct MyAppPurchaseLogic {
 
     /// Initializes the struct with blocks that are executed when
     /// ``Purchases/purchasesAreCompletedBy`` is ``PurchasesAreCompletedBy/myApp``.
+    @available(*, deprecated, message: "Use the initializer with performPurchaseWithContext instead.")
     public init(performPurchase: @escaping PerformPurchase, performRestore: @escaping PerformRestore) {
         self.performPurchase = performPurchase
+        self.performPurchaseWithContext = { context in await performPurchase(context.package) }
+        self.performRestore = performRestore
+    }
+
+    /// Creates custom purchase logic that receives the package and selected promotional offer.
+    /// - Parameters:
+    ///   - performPurchaseWithContext: The callback responsible for applying the selected offer.
+    ///   - performRestore: The callback that restores purchases.
+    @_disfavoredOverload // Keep existing trailing-closure calls bound to the legacy initializer.
+    public init(performPurchaseWithContext: @escaping PerformPurchaseWithContext,
+                performRestore: @escaping PerformRestore) {
+        self.performPurchaseWithContext = performPurchaseWithContext
+        self.performPurchase = { package in
+            await performPurchaseWithContext(.init(package: package, promotionalOffer: nil))
+        }
         self.performRestore = performRestore
     }
 }
@@ -105,6 +125,8 @@ extension View {
         restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
         purchaseFailure: PurchaseFailureHandler? = nil,
         restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
         onDismiss: (() -> Void)? = nil
     ) -> some View {
         return self.presentPaywallIfNeeded(
@@ -121,6 +143,8 @@ extension View {
             restoreCompleted: restoreCompleted,
             purchaseFailure: purchaseFailure,
             restoreFailure: restoreFailure,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
             onDismiss: onDismiss
         )
     }
@@ -159,6 +183,81 @@ extension View {
         restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
         purchaseFailure: PurchaseFailureHandler? = nil,
         restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
+        onInteraction: PaywallInteractionHandler? = nil,
+        onDismiss: (() -> Void)? = nil
+    ) -> some View {
+        return self.presentPaywallIfNeeded(
+            requiredEntitlementIdentifier: requiredEntitlementIdentifier,
+            offering: offering,
+            fonts: fonts,
+            presentationMode: presentationMode,
+            myAppPurchaseLogic: myAppPurchaseLogic,
+            purchaseStarted: purchaseStarted,
+            purchaseCompleted: purchaseCompleted,
+            purchaseCancelled: purchaseCancelled,
+            restoreStarted: restoreStarted,
+            restoreCompleted: restoreCompleted,
+            purchaseFailure: purchaseFailure,
+            restoreFailure: restoreFailure,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
+            onInteraction: onInteraction,
+            onFlowEvent: nil,
+            onDismiss: onDismiss
+        )
+    }
+
+    /// Presents a paywall when the required entitlement is inactive and reports Flow events.
+    ///
+    /// If customer information cannot be loaded, the paywall is not presented.
+    ///
+    /// ```swift
+    /// content.presentPaywallIfNeeded(requiredEntitlementIdentifier: "pro", onFlowEvent: { event in
+    ///     print(event.rawProperties)
+    /// })
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - requiredEntitlementIdentifier: The entitlement that must be inactive to present the paywall.
+    ///   - offering: The offering to present. If `nil`, the current offering is used.
+    ///     An explicit offering takes precedence over the offering configured in an active experiment.
+    ///   - fonts: The font provider used to render the paywall.
+    ///   - presentationMode: How the paywall is displayed. Defaults to `.sheet`.
+    ///   - myAppPurchaseLogic: The app’s purchase and restore handlers when the app completes purchases.
+    ///   - purchaseStarted: Called with the selected package when a purchase starts.
+    ///   - purchaseCompleted: Called with the updated customer information after a successful purchase.
+    ///   - purchaseCancelled: Called when the customer cancels a purchase.
+    ///   - restoreStarted: Called when a restore starts.
+    ///   - restoreCompleted: Called with the updated customer information after a successful restore.
+    ///   - purchaseFailure: Called with the error when a purchase fails.
+    ///   - restoreFailure: Called with the error when a restore fails.
+    ///   - webCheckoutOpened: Called when the paywall opens an external web checkout.
+    ///   - urlOpened: Called with the URL after the paywall successfully opens it.
+    ///   - onInteraction: Called when the customer interacts with a paywall control.
+    ///     See ``PaywallInteractionEvent``.
+    ///   - onFlowEvent: Called on the main actor for Flow step and paywall lifecycle events.
+    ///     Pass `nil` to omit a handler for this presentation. See ``FlowEvent``.
+    ///   - onDismiss: Called when the paywall and any exit offer have been fully dismissed.
+    /// - Returns: A view that presents the paywall and delivers the supplied callbacks.
+    public func presentPaywallIfNeeded(
+        requiredEntitlementIdentifier: String,
+        offering: Offering? = nil,
+        fonts: PaywallFontProvider = DefaultPaywallFontProvider(),
+        presentationMode: PaywallPresentationMode = .default,
+        myAppPurchaseLogic: MyAppPurchaseLogic? = nil,
+        purchaseStarted: PurchaseOfPackageStartedHandler? = nil,
+        purchaseCompleted: PurchaseOrRestoreCompletedHandler? = nil,
+        purchaseCancelled: PurchaseCancelledHandler? = nil,
+        restoreStarted: RestoreStartedHandler? = nil,
+        restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
+        purchaseFailure: PurchaseFailureHandler? = nil,
+        restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
+        onInteraction: PaywallInteractionHandler? = nil,
+        onFlowEvent: FlowEventHandler?,
         onDismiss: (() -> Void)? = nil
     ) -> some View {
         return self.presentPaywallIfNeeded(
@@ -179,6 +278,10 @@ extension View {
             restoreCompleted: restoreCompleted,
             purchaseFailure: purchaseFailure,
             restoreFailure: restoreFailure,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
+            onInteraction: onInteraction,
+            onFlowEvent: onFlowEvent,
             onDismiss: onDismiss
         )
     }
@@ -238,6 +341,8 @@ extension View {
         restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
         purchaseFailure: PurchaseFailureHandler? = nil,
         restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
         onDismiss: (() -> Void)? = nil
     ) -> some View {
         return self.presentPaywallIfNeeded(
@@ -255,6 +360,8 @@ extension View {
             restoreCompleted: restoreCompleted,
             purchaseFailure: purchaseFailure,
             restoreFailure: restoreFailure,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
             onDismiss: onDismiss,
             customerInfoFetcher: {
                 guard Purchases.isConfigured else {
@@ -317,6 +424,9 @@ extension View {
         restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
         purchaseFailure: PurchaseFailureHandler? = nil,
         restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
+        onInteraction: PaywallInteractionHandler? = nil,
         onDismiss: (() -> Void)? = nil
     ) -> some View {
         return self.presentPaywallIfNeeded(
@@ -332,6 +442,84 @@ extension View {
             restoreCompleted: restoreCompleted,
             purchaseFailure: purchaseFailure,
             restoreFailure: restoreFailure,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
+            onInteraction: onInteraction,
+            onFlowEvent: nil,
+            onDismiss: onDismiss
+        )
+    }
+
+    /// Presents a paywall based on the supplied condition and reports Flow events.
+    ///
+    /// If customer information cannot be loaded, the paywall is not presented.
+    ///
+    /// ```swift
+    /// content.presentPaywallIfNeeded(
+    ///     shouldDisplay: { $0.entitlements["pro"]?.isActive != true },
+    ///     onFlowEvent: { event in print(event.rawProperties) }
+    /// )
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - offering: The offering to present. If `nil`, the current offering is used.
+    ///     An explicit offering takes precedence over the offering configured in an active experiment.
+    ///   - fonts: The font provider used to render the paywall.
+    ///   - presentationMode: How the paywall is displayed. Defaults to `.sheet`.
+    ///   - myAppPurchaseLogic: The app’s purchase and restore handlers when the app completes purchases.
+    ///   - shouldDisplay: A predicate that receives the current customer information.
+    ///     Return `true` to present the paywall.
+    ///   - purchaseStarted: Called with the selected package when a purchase starts.
+    ///   - purchaseCompleted: Called with the updated customer information after a successful purchase.
+    ///   - purchaseCancelled: Called when the customer cancels a purchase.
+    ///   - restoreStarted: Called when a restore starts.
+    ///   - restoreCompleted: Called with the updated customer information after a successful restore.
+    ///   - purchaseFailure: Called with the error when a purchase fails.
+    ///   - restoreFailure: Called with the error when a restore fails.
+    ///   - webCheckoutOpened: Called when the paywall opens an external web checkout.
+    ///   - urlOpened: Called with the URL after the paywall successfully opens it.
+    ///   - onInteraction: Called when the customer interacts with a paywall control.
+    ///     See ``PaywallInteractionEvent``.
+    ///   - onFlowEvent: Called on the main actor for Flow step and paywall lifecycle events.
+    ///     Pass `nil` to omit a handler for this presentation. See ``FlowEvent``.
+    ///   - onDismiss: Called when the paywall and any exit offer have been fully dismissed.
+    /// - Returns: A view that presents the paywall and delivers the supplied callbacks.
+    public func presentPaywallIfNeeded(
+        offering: Offering? = nil,
+        fonts: PaywallFontProvider = DefaultPaywallFontProvider(),
+        presentationMode: PaywallPresentationMode = .default,
+        myAppPurchaseLogic: MyAppPurchaseLogic? = nil,
+        shouldDisplay: @escaping @Sendable (CustomerInfo) -> Bool,
+        purchaseStarted: PurchaseOfPackageStartedHandler? = nil,
+        purchaseCompleted: PurchaseOrRestoreCompletedHandler? = nil,
+        purchaseCancelled: PurchaseCancelledHandler? = nil,
+        restoreStarted: RestoreStartedHandler? = nil,
+        restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
+        purchaseFailure: PurchaseFailureHandler? = nil,
+        restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
+        onInteraction: PaywallInteractionHandler? = nil,
+        onFlowEvent: FlowEventHandler?,
+        onDismiss: (() -> Void)? = nil
+    ) -> some View {
+        return self.presentPaywallIfNeeded(
+            offering: offering,
+            fonts: fonts,
+            presentationMode: presentationMode,
+            myAppPurchaseLogic: myAppPurchaseLogic,
+            shouldDisplay: shouldDisplay,
+            purchaseStarted: purchaseStarted,
+            purchaseCompleted: purchaseCompleted,
+            purchaseCancelled: purchaseCancelled,
+            restoreStarted: restoreStarted,
+            restoreCompleted: restoreCompleted,
+            purchaseFailure: purchaseFailure,
+            restoreFailure: restoreFailure,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
+            onInteraction: onInteraction,
+            onFlowEvent: onFlowEvent,
             onDismiss: onDismiss,
             customerInfoFetcher: {
                 guard Purchases.isConfigured else {
@@ -359,6 +547,10 @@ extension View {
         restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
         purchaseFailure: PurchaseFailureHandler? = nil,
         restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
+        onInteraction: PaywallInteractionHandler? = nil,
+        onFlowEvent: FlowEventHandler? = nil,
         onDismiss: (() -> Void)? = nil,
         customerInfoFetcher: @escaping CustomerInfoFetcher
     ) -> some View {
@@ -375,6 +567,10 @@ extension View {
                 restoreStarted: restoreStarted,
                 restoreFailure: restoreFailure,
                 onDismiss: onDismiss,
+                webCheckoutOpened: webCheckoutOpened,
+                urlOpened: urlOpened,
+                onInteraction: onInteraction,
+                onFlowEvent: onFlowEvent,
                 content: .optionalOffering(offering),
                 fontProvider: fonts,
                 customerInfoFetcher: customerInfoFetcher,
@@ -419,6 +615,10 @@ extension View {
     ///   - restoreCompleted: Called when a restore completes successfully.
     ///   - purchaseFailure: Called when a purchase fails.
     ///   - restoreFailure: Called when a restore fails.
+    ///   - webCheckoutOpened: Called when the user taps a web checkout CTA and leaves the app to
+    ///     complete payment externally.
+    ///   - urlOpened: Called when the paywall successfully opened a URL.
+    ///   - onInteraction: Called when the user interacts with a paywall control. See ``PaywallInteractionEvent``.
     ///   - onDismiss: Called when the paywall (and any exit offer) is fully dismissed.
     ///
     /// ### Related Articles
@@ -435,6 +635,78 @@ extension View {
         restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
         purchaseFailure: PurchaseFailureHandler? = nil,
         restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
+        onInteraction: PaywallInteractionHandler? = nil,
+        onDismiss: (() -> Void)? = nil
+    ) -> some View {
+        return self.presentPaywall(
+            offering: offering,
+            fonts: fonts,
+            presentationMode: presentationMode,
+            myAppPurchaseLogic: myAppPurchaseLogic,
+            purchaseStarted: purchaseStarted,
+            purchaseCompleted: purchaseCompleted,
+            purchaseCancelled: purchaseCancelled,
+            restoreStarted: restoreStarted,
+            restoreCompleted: restoreCompleted,
+            purchaseFailure: purchaseFailure,
+            restoreFailure: restoreFailure,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
+            onInteraction: onInteraction,
+            onFlowEvent: nil,
+            onDismiss: onDismiss
+        )
+    }
+
+    /// Presents a paywall when the offering binding is non-nil and reports Flow events.
+    ///
+    /// Set the binding to an offering when the paywall should appear.
+    /// The modifier clears the binding when the paywall and any exit offer have been dismissed.
+    ///
+    /// ```swift
+    /// content.presentPaywall(offering: $offeringToPresent, onFlowEvent: { event in
+    ///     print(event.rawProperties)
+    /// })
+    /// ```
+    ///
+    /// - Parameters:
+    ///   - offering: A binding to the offering to present. A `nil` value leaves the paywall hidden.
+    ///   - fonts: The font provider used to render the paywall.
+    ///   - presentationMode: How the paywall is displayed. Defaults to `.sheet`.
+    ///   - myAppPurchaseLogic: The app’s purchase and restore handlers when the app completes purchases.
+    ///   - purchaseStarted: Called with the selected package when a purchase starts.
+    ///   - purchaseCompleted: Called with the updated customer information after a successful purchase.
+    ///   - purchaseCancelled: Called when the customer cancels a purchase.
+    ///   - restoreStarted: Called when a restore starts.
+    ///   - restoreCompleted: Called with the updated customer information after a successful restore.
+    ///   - purchaseFailure: Called with the error when a purchase fails.
+    ///   - restoreFailure: Called with the error when a restore fails.
+    ///   - webCheckoutOpened: Called when the paywall opens an external web checkout.
+    ///   - urlOpened: Called with the URL after the paywall successfully opens it.
+    ///   - onInteraction: Called when the customer interacts with a paywall control.
+    ///     See ``PaywallInteractionEvent``.
+    ///   - onFlowEvent: Called on the main actor for Flow step and paywall lifecycle events.
+    ///     Pass `nil` to omit a handler for this presentation. See ``FlowEvent``.
+    ///   - onDismiss: Called when the paywall and any exit offer have been fully dismissed.
+    /// - Returns: A view that presents the paywall and delivers the supplied callbacks.
+    public func presentPaywall(
+        offering: Binding<Offering?>,
+        fonts: PaywallFontProvider = DefaultPaywallFontProvider(),
+        presentationMode: PaywallPresentationMode = .default,
+        myAppPurchaseLogic: MyAppPurchaseLogic? = nil,
+        purchaseStarted: PurchaseOfPackageStartedHandler? = nil,
+        purchaseCompleted: PurchaseOrRestoreCompletedHandler? = nil,
+        purchaseCancelled: PurchaseCancelledHandler? = nil,
+        restoreStarted: RestoreStartedHandler? = nil,
+        restoreCompleted: PurchaseOrRestoreCompletedHandler? = nil,
+        purchaseFailure: PurchaseFailureHandler? = nil,
+        restoreFailure: PurchaseFailureHandler? = nil,
+        webCheckoutOpened: WebCheckoutOpenedHandler? = nil,
+        urlOpened: URLOpenedHandler? = nil,
+        onInteraction: PaywallInteractionHandler? = nil,
+        onFlowEvent: FlowEventHandler?,
         onDismiss: (() -> Void)? = nil
     ) -> some View {
         return self.modifier(PresentingPaywallBindingModifier(
@@ -449,7 +721,11 @@ extension View {
             restoreCompleted: restoreCompleted,
             purchaseFailure: purchaseFailure,
             restoreFailure: restoreFailure,
-            onDismiss: onDismiss
+            onDismiss: onDismiss,
+            webCheckoutOpened: webCheckoutOpened,
+            urlOpened: urlOpened,
+            onInteraction: onInteraction,
+            onFlowEvent: onFlowEvent
         ))
     }
 
@@ -463,11 +739,6 @@ private struct PresentingPaywallModifier: ViewModifier {
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.customPaywallVariables) private var customPaywallVariables
 
-    private struct Data: Identifiable {
-        var customerInfo: CustomerInfo
-        var id: String { self.customerInfo.originalAppUserId }
-    }
-
     var shouldDisplay: @Sendable (CustomerInfo) -> Bool
     var presentationMode: PaywallPresentationMode
     var purchaseStarted: PurchaseOfPackageStartedHandler?
@@ -478,6 +749,10 @@ private struct PresentingPaywallModifier: ViewModifier {
     var restoreStarted: RestoreStartedHandler?
     var restoreFailure: PurchaseFailureHandler?
     var onDismiss: (() -> Void)?
+    var webCheckoutOpened: WebCheckoutOpenedHandler?
+    var urlOpened: URLOpenedHandler?
+    var onInteraction: PaywallInteractionHandler?
+    var onFlowEvent: FlowEventHandler?
 
     var content: PaywallViewConfiguration.Content
     var fontProvider: PaywallFontProvider
@@ -497,6 +772,10 @@ private struct PresentingPaywallModifier: ViewModifier {
         restoreStarted: RestoreStartedHandler?,
         restoreFailure: PurchaseFailureHandler?,
         onDismiss: (() -> Void)?,
+        webCheckoutOpened: WebCheckoutOpenedHandler?,
+        urlOpened: URLOpenedHandler?,
+        onInteraction: PaywallInteractionHandler?,
+        onFlowEvent: FlowEventHandler?,
         content: PaywallViewConfiguration.Content,
         fontProvider: PaywallFontProvider,
         customerInfoFetcher: @escaping View.CustomerInfoFetcher,
@@ -513,14 +792,18 @@ private struct PresentingPaywallModifier: ViewModifier {
         self.purchaseFailure = purchaseFailure
         self.restoreFailure = restoreFailure
         self.onDismiss = onDismiss
+        self.webCheckoutOpened = webCheckoutOpened
+        self.urlOpened = urlOpened
+        self.onInteraction = onInteraction
+        self.onFlowEvent = onFlowEvent
         self.content = content
         self.fontProvider = fontProvider
         self.customerInfoFetcher = customerInfoFetcher
         self.introEligibility = introEligibility
         let handler = purchaseHandler ??
-            PurchaseHandler.default(performPurchase: myAppPurchaseLogic?.performPurchase,
-                                    performRestore: myAppPurchaseLogic?.performRestore)
+            PurchaseHandler.default(myAppPurchaseLogic: myAppPurchaseLogic)
         self._purchaseHandler = .init(wrappedValue: handler)
+        self._exitOfferPresenter = .init(wrappedValue: ExitOfferPresenter(purchaseHandler: handler))
         self._promoOfferCacheOwner = .init(wrappedValue:
             PromoOfferCacheOwner(
                 cache: PaywallPromoOfferCache(
@@ -537,31 +820,24 @@ private struct PresentingPaywallModifier: ViewModifier {
     private var promoOfferCacheOwner: PromoOfferCacheOwner
 
     @State
-    private var data: Data?
+    private var isPresented = false
 
-    /// The prefetched exit offer, loaded while the main paywall is showing.
-    /// This enables immediate presentation when the main paywall dismisses (no loading delay).
-    /// Copied to `presentedExitOffer` when ready to show.
-    @State
-    private var exitOfferOffering: Offering?
+    /// Owns the exit-offer lifecycle (sourcing + presentation state + transitions).
+    @StateObject
+    private var exitOfferPresenter: ExitOfferPresenter
 
     /// Set when a workflow completes through purchase or restore-driven dismissal.
     /// Regular paywalls ignore this environment value; only `WorkflowPaywallView` consumes it.
     @State
     private var workflowCompletedInSession = false
 
-    /// The exit offer currently being presented. Controls the sheet/fullScreenCover.
-    /// Set from `exitOfferOffering` when the main paywall dismisses without a purchase.
-    @State
-    private var presentedExitOffer: Offering?
-
     func body(content: Content) -> some View {
         Group {
             switch presentationMode {
             case .sheet:
                 content
-                    .sheet(item: self.$data, onDismiss: self.handleMainPaywallDismiss) { data in
-                        self.paywallView(data)
+                    .sheet(isPresented: self.$isPresented, onDismiss: self.handleMainPaywallDismiss) {
+                        self.paywallView()
                         // The default height given to sheets on Mac Catalyst is too small, and looks terrible.
                         // So we need to give it a more reasonable default size. This is the height of an
                         // iPhone 6/7/8 screen. This aligns with our documentation that we will show a paywall
@@ -572,28 +848,22 @@ private struct PresentingPaywallModifier: ViewModifier {
                             .frame(height: 667)
                         #endif
                     }
-                    .sheet(item: self.$presentedExitOffer, onDismiss: self.handleExitOfferDismiss) { offering in
-                        self.exitOfferPaywallView(for: offering)
-                        #if targetEnvironment(macCatalyst) || os(macOS)
-                        // this should be minHeight, but for consistency with the first paywall it will be
-                        // like this for now
-                            .frame(height: 667)
-                        #endif
-                    }
             #if !os(macOS)
             case .fullScreen:
                 content
-                    .fullScreenCover(item: self.$data, onDismiss: self.handleMainPaywallDismiss) { data in
-                        self.paywallView(data)
-                    }
-                    .fullScreenCover(
-                        item: self.$presentedExitOffer,
-                        onDismiss: self.handleExitOfferDismiss
-                    ) { offering in
-                        self.exitOfferPaywallView(for: offering)
+                    .fullScreenCover(isPresented: self.$isPresented,
+                                     onDismiss: self.handleMainPaywallDismiss) {
+                        self.paywallView()
                     }
             #endif
             }
+        }
+        .exitOfferSheet(
+            presenter: self.exitOfferPresenter,
+            presentationMode: self.presentationMode,
+            onDismiss: self.onDismiss
+        ) { offering in
+            self.exitOfferPaywallView(for: offering)
         }
         .task {
             await self.updateCustomerInfo()
@@ -626,18 +896,17 @@ private struct PresentingPaywallModifier: ViewModifier {
         if self.shouldDisplay(info) {
             Logger.debug(Strings.displaying_paywall)
 
-            self.data = .init(customerInfo: info)
+            self.isPresented = true
         } else {
             Logger.debug(Strings.not_displaying_paywall)
-            self.data = nil
+            self.isPresented = false
         }
     }
 
-    private func paywallView(_ data: Data) -> some View {
+    private func paywallView() -> some View {
         PaywallView(
             configuration: .init(
                 content: self.content,
-                customerInfo: data.customerInfo,
                 fonts: self.fontProvider,
                 displayCloseButton: true,
                 introEligibility: self.introEligibility,
@@ -645,7 +914,9 @@ private struct PresentingPaywallModifier: ViewModifier {
                 promoOfferCache: self.promoOfferCacheOwner.cache
             )
         )
-        .environment(\.workflowExitOfferOfferingBinding, self.$exitOfferOffering)
+        #if !os(tvOS)
+        .environment(\.nativePaywallNavigationContext, .standalone)
+        #endif
         .environment(\.workflowCompletedInSessionBinding, self.$workflowCompletedInSession)
         .onAppear(perform: self.resetWorkflowCompletedInSession)
         .onPurchaseStarted {
@@ -673,31 +944,23 @@ private struct PresentingPaywallModifier: ViewModifier {
         .onRestoreFailure {
             self.restoreFailure?($0)
         }
-        .interactiveDismissDisabled(self.purchaseHandler.actionInProgress)
-        .onPreferenceChange(WorkflowExitOfferPreferenceKey.self) { context in
-            self.handleWorkflowExitOfferPreferenceChange(context)
+        .onWebCheckoutOpened {
+            self.webCheckoutOpened?()
         }
-        .task {
-            // When the workflows endpoint is enabled, exit offers are resolved synchronously
-            // from WorkflowContext.allOfferings via the preference key above — no fetch needed.
-            guard !ProcessInfo.processInfo.workflowsEndpointEnabled else { return }
-
-            guard let offering = await self.purchaseHandler.resolveOffering(for: self.content) else { return }
-            self.exitOfferOffering = await ExitOfferHelper.fetchValidExitOffer(for: offering)
+        .onURLOpened { url in
+            self.urlOpened?(url)
+        }
+        .paywallEventHandlers(interaction: self.onInteraction, flowEvent: self.onFlowEvent)
+        .interactiveDismissDisabled(self.purchaseHandler.actionInProgress)
+        .workflowExitOfferSource(presenter: self.exitOfferPresenter) {
+            await self.purchaseHandler.resolveOffering(for: self.content)
         }
     }
 
     private func close() {
         Logger.debug(Strings.dismissing_paywall)
 
-        self.data = nil
-    }
-
-    private func closeExitOffer() {
-        Logger.debug(Strings.dismissing_paywall)
-
-        self.presentedExitOffer = nil
-        self.exitOfferOffering = nil
+        self.isPresented = false
     }
 
     private func resetWorkflowCompletedInSession() {
@@ -724,7 +987,7 @@ private struct PresentingPaywallModifier: ViewModifier {
         // For restore, check shouldDisplay since restore might succeed without granting the expected entitlement.
         if result.success && !self.shouldDisplay(result.customerInfo) {
             self.markWorkflowCompletedInSession()
-            self.closeExitOffer()
+            self.exitOfferPresenter.dismissPresentedExitOffer()
         }
     }
 
@@ -735,7 +998,7 @@ private struct PresentingPaywallModifier: ViewModifier {
     /// - This ensures consistent behavior with how the first paywall decides to show/close
     private func handleMainPaywallDismiss() {
         // Prevent double processing
-        guard self.presentedExitOffer == nil else { return }
+        guard !self.exitOfferPresenter.isPresentingExitOffer else { return }
 
         guard !purchaseHandler.hasPurchasedInSession else {
             self.purchaseHandler.trackPaywallClose()
@@ -745,9 +1008,8 @@ private struct PresentingPaywallModifier: ViewModifier {
         }
 
         // Check shouldDisplay with the purchase result if available
-        if let purchaseResult = self.purchaseHandler.sessionPurchaseResult,
-           !purchaseResult.userCancelled,
-           !self.shouldDisplay(purchaseResult.customerInfo) {
+        if case let .purchased(_, customerInfo)? = self.purchaseHandler.sessionPurchaseResult,
+           !self.shouldDisplay(customerInfo) {
             self.purchaseHandler.trackPaywallClose()
             self.purchaseHandler.resetForNewSession()
             self.onDismiss?()
@@ -756,33 +1018,11 @@ private struct PresentingPaywallModifier: ViewModifier {
 
         self.purchaseHandler.trackPaywallClose()
 
-        if let exitOffering = self.exitOfferOffering {
-            Logger.debug(Strings.presentingExitOffer(exitOffering.identifier))
-            self.purchaseHandler.trackExitOffer(
-                exitOfferType: .dismiss,
-                exitOfferingIdentifier: exitOffering.identifier
-            )
-            self.presentedExitOffer = exitOffering
-        } else {
+        // Present the exit offer if one is available; otherwise dismiss normally.
+        if !self.exitOfferPresenter.presentIfAvailable() {
             self.purchaseHandler.resetForNewSession()
             self.onDismiss?()
         }
-    }
-
-    private func handleExitOfferDismiss() {
-        self.presentedExitOffer = nil
-        self.exitOfferOffering = nil
-        self.purchaseHandler.resetForNewSession()
-        self.onDismiss?()
-    }
-
-    private func handleWorkflowExitOfferPreferenceChange(_ context: WorkflowExitOfferContext?) {
-        guard ProcessInfo.processInfo.workflowsEndpointEnabled else { return }
-        // Don't nil out exitOfferOffering once an exit offer is already being presented:
-        // SwiftUI may fire a final nil preference update during the dismiss animation, after
-        // handleMainPaywallDismiss has already copied exitOfferOffering into presentedExitOffer.
-        guard context != nil || self.presentedExitOffer == nil else { return }
-        self.exitOfferOffering = context?.exitOfferOffering
     }
 
     private func exitOfferPaywallView(for offering: Offering) -> some View {
@@ -797,6 +1037,9 @@ private struct PresentingPaywallModifier: ViewModifier {
             )
         )
         .customPaywallVariables(self.customPaywallVariables)
+        #if !os(tvOS)
+        .environment(\.nativePaywallNavigationContext, .standalone)
+        #endif
         .environment(\.workflowCompletedInSessionBinding, self.$workflowCompletedInSession)
         .onPurchaseStarted {
             self.purchaseStarted?($0)
@@ -805,7 +1048,7 @@ private struct PresentingPaywallModifier: ViewModifier {
             self.markWorkflowCompletedInSession()
             self.purchaseCompleted?(customerInfo)
             // Always close on successful purchase - shouldDisplay drives when to show, not when to close
-            self.closeExitOffer()
+            self.exitOfferPresenter.dismissPresentedExitOffer()
         }
         .onPurchaseCancelled {
             self.purchaseCancelled?()
@@ -823,6 +1066,13 @@ private struct PresentingPaywallModifier: ViewModifier {
         .onRestoreFailure {
             self.restoreFailure?($0)
         }
+        .onWebCheckoutOpened {
+            self.webCheckoutOpened?()
+        }
+        .onURLOpened { url in
+            self.urlOpened?(url)
+        }
+        .paywallEventHandlers(interaction: self.onInteraction, flowEvent: self.onFlowEvent)
         .interactiveDismissDisabled(self.purchaseHandler.actionInProgress)
     }
 
@@ -859,22 +1109,19 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
     var purchaseFailure: PurchaseFailureHandler?
     var restoreFailure: PurchaseFailureHandler?
     var onDismiss: (() -> Void)?
+    var webCheckoutOpened: WebCheckoutOpenedHandler?
+    var urlOpened: URLOpenedHandler?
+    var onInteraction: PaywallInteractionHandler?
+    var onFlowEvent: FlowEventHandler?
 
-    /// The prefetched exit offer, loaded while the main paywall is showing.
-    /// This enables immediate presentation when the main paywall dismisses (no loading delay).
-    /// Copied to `presentedExitOffer` when ready to show.
-    @State
-    private var exitOfferOffering: Offering?
+    /// Owns the exit-offer lifecycle (sourcing + presentation state + transitions).
+    @StateObject
+    private var exitOfferPresenter: ExitOfferPresenter
 
     /// Set when a workflow completes through purchase or restore-driven dismissal.
     /// Regular paywalls ignore this environment value; only `WorkflowPaywallView` consumes it.
     @State
     private var workflowCompletedInSession = false
-
-    /// The exit offer currently being presented. Controls the sheet/fullScreenCover.
-    /// Set from `exitOfferOffering` when the main paywall dismisses without a purchase.
-    @State
-    private var presentedExitOffer: Offering?
 
     @StateObject
     private var purchaseHandler: PurchaseHandler
@@ -894,7 +1141,11 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
         restoreCompleted: PurchaseOrRestoreCompletedHandler?,
         purchaseFailure: PurchaseFailureHandler?,
         restoreFailure: PurchaseFailureHandler?,
-        onDismiss: (() -> Void)?
+        onDismiss: (() -> Void)?,
+        webCheckoutOpened: WebCheckoutOpenedHandler?,
+        urlOpened: URLOpenedHandler?,
+        onInteraction: PaywallInteractionHandler?,
+        onFlowEvent: FlowEventHandler?
     ) {
         self._offering = offering
         self.presentationMode = presentationMode
@@ -907,9 +1158,13 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
         self.purchaseFailure = purchaseFailure
         self.restoreFailure = restoreFailure
         self.onDismiss = onDismiss
-        let handler = PurchaseHandler.default(performPurchase: myAppPurchaseLogic?.performPurchase,
-                                              performRestore: myAppPurchaseLogic?.performRestore)
+        self.webCheckoutOpened = webCheckoutOpened
+        self.urlOpened = urlOpened
+        self.onInteraction = onInteraction
+        self.onFlowEvent = onFlowEvent
+        let handler = PurchaseHandler.default(myAppPurchaseLogic: myAppPurchaseLogic)
         self._purchaseHandler = .init(wrappedValue: handler)
+        self._exitOfferPresenter = .init(wrappedValue: ExitOfferPresenter(purchaseHandler: handler))
         self._promoOfferCacheOwner = .init(wrappedValue:
             PromoOfferCacheOwner(
                 cache: PaywallPromoOfferCache(
@@ -930,26 +1185,21 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
                             .frame(minHeight: 667)
                         #endif
                     }
-                    .sheet(item: self.$presentedExitOffer, onDismiss: self.handleExitOfferDismiss) { exitOffering in
-                        self.exitOfferPaywallView(for: exitOffering)
-                        #if targetEnvironment(macCatalyst) || os(macOS)
-                            .frame(minHeight: 667)
-                        #endif
-                    }
             #if !os(macOS)
             case .fullScreen:
                 content
                     .fullScreenCover(item: self.$offering, onDismiss: self.handleMainPaywallDismiss) { offering in
                         self.paywallView(for: offering)
                     }
-                    .fullScreenCover(
-                        item: self.$presentedExitOffer,
-                        onDismiss: self.handleExitOfferDismiss
-                    ) { exitOffering in
-                        self.exitOfferPaywallView(for: exitOffering)
-                    }
             #endif
             }
+        }
+        .exitOfferSheet(
+            presenter: self.exitOfferPresenter,
+            presentationMode: self.presentationMode,
+            onDismiss: self.onDismiss
+        ) { exitOffering in
+            self.exitOfferPaywallView(for: exitOffering)
         }
     }
 
@@ -963,6 +1213,9 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
                 promoOfferCache: self.promoOfferCacheOwner.cache
             )
         )
+        #if !os(tvOS)
+        .environment(\.nativePaywallNavigationContext, .standalone)
+        #endif
         .environment(\.workflowCompletedInSessionBinding, self.$workflowCompletedInSession)
         .onAppear(perform: self.resetWorkflowCompletedInSession)
         .onPurchaseStarted {
@@ -990,9 +1243,16 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
         .onRestoreFailure {
             self.restoreFailure?($0)
         }
+        .onWebCheckoutOpened {
+            self.webCheckoutOpened?()
+        }
+        .onURLOpened { url in
+            self.urlOpened?(url)
+        }
+        .paywallEventHandlers(interaction: self.onInteraction, flowEvent: self.onFlowEvent)
         .interactiveDismissDisabled(self.purchaseHandler.actionInProgress)
-        .task {
-            self.exitOfferOffering = await ExitOfferHelper.fetchValidExitOffer(for: offering)
+        .workflowExitOfferSource(presenter: self.exitOfferPresenter) {
+            offering
         }
     }
 
@@ -1007,6 +1267,9 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
             )
         )
         .customPaywallVariables(self.customPaywallVariables)
+        #if !os(tvOS)
+        .environment(\.nativePaywallNavigationContext, .standalone)
+        #endif
         .environment(\.workflowCompletedInSessionBinding, self.$workflowCompletedInSession)
         .onPurchaseStarted {
             self.purchaseStarted?($0)
@@ -1015,8 +1278,7 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
             self.markWorkflowCompletedInSession()
             self.purchaseCompleted?(customerInfo)
             // Always close on successful purchase
-            self.presentedExitOffer = nil
-            self.exitOfferOffering = nil
+            self.exitOfferPresenter.dismissPresentedExitOffer()
         }
         .onPurchaseCancelled {
             self.purchaseCancelled?()
@@ -1034,6 +1296,13 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
         .onRestoreFailure {
             self.restoreFailure?($0)
         }
+        .onWebCheckoutOpened {
+            self.webCheckoutOpened?()
+        }
+        .onURLOpened { url in
+            self.urlOpened?(url)
+        }
+        .paywallEventHandlers(interaction: self.onInteraction, flowEvent: self.onFlowEvent)
         .interactiveDismissDisabled(self.purchaseHandler.actionInProgress)
     }
 
@@ -1058,8 +1327,7 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
 
         // Close on successful restore.
         self.markWorkflowCompletedInSession()
-        self.presentedExitOffer = nil
-        self.exitOfferOffering = nil
+        self.exitOfferPresenter.dismissPresentedExitOffer()
     }
 
     /// Handles dismissal of the main paywall, checking for exit offers.
@@ -1069,7 +1337,7 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
     /// - Fetching `CustomerInfo` may return cached data that hasn't been updated yet
     private func handleMainPaywallDismiss() {
         // Prevent double processing
-        guard self.presentedExitOffer == nil else { return }
+        guard !self.exitOfferPresenter.isPresentingExitOffer else { return }
 
         guard !self.purchaseHandler.hasPurchasedInSession else {
             self.purchaseHandler.trackPaywallClose()
@@ -1086,24 +1354,11 @@ private struct PresentingPaywallBindingModifier: ViewModifier {
 
         self.purchaseHandler.trackPaywallClose()
 
-        if let exitOffering = self.exitOfferOffering {
-            Logger.debug(Strings.presentingExitOffer(exitOffering.identifier))
-            self.purchaseHandler.trackExitOffer(
-                exitOfferType: .dismiss,
-                exitOfferingIdentifier: exitOffering.identifier
-            )
-            self.presentedExitOffer = exitOffering
-        } else {
+        // Present the exit offer if one is available; otherwise dismiss normally.
+        if !self.exitOfferPresenter.presentIfAvailable() {
             self.purchaseHandler.resetForNewSession()
             self.onDismiss?()
         }
-    }
-
-    private func handleExitOfferDismiss() {
-        self.presentedExitOffer = nil
-        self.exitOfferOffering = nil
-        self.purchaseHandler.resetForNewSession()
-        self.onDismiss?()
     }
 
 }
@@ -1122,6 +1377,20 @@ internal final class PromoOfferCacheOwner: ObservableObject {
     init(cache: PaywallPromoOfferCache) {
         self.cache = cache
     }
+}
+
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+private extension View {
+
+    func paywallEventHandlers(
+        interaction: PaywallInteractionHandler?,
+        flowEvent: FlowEventHandler?
+    ) -> some View {
+        self
+            .onPaywallInteraction(ifSet: interaction)
+            .onFlowEvent(ifSet: flowEvent)
+    }
+
 }
 
 #endif

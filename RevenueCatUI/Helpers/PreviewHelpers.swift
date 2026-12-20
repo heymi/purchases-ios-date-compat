@@ -11,7 +11,8 @@
 //
 //  Created by Nacho Soto on 7/29/23.
 
-import RevenueCat
+import Foundation
+@_spi(Internal) import RevenueCat
 import SwiftUI
 
 #if DEBUG
@@ -22,12 +23,18 @@ import SwiftUI
 @MainActor
 enum PreviewHelpers {
 
-    static let introEligibilityChecker: TrialOrIntroEligibilityChecker =
-        .producing(eligibility: Bool.random() ? .eligible : .ineligible)
-        .with(delay: 0.5)
-    static let purchaseHandler: PurchaseHandler =
-        .mock()
-        .with(delay: 0.5)
+    static let introEligibilityChecker: TrialOrIntroEligibilityChecker = {
+        if ProcessInfo.isRunningForSnapshots {
+            return .producing(eligibility: .eligible)
+        } else {
+            return .producing(eligibility: Bool.random() ? .eligible : .ineligible)
+                .with(delay: 0.5)
+        }
+    }()
+    static func makePurchaseHandler() -> PurchaseHandler {
+        let purchaseHandler = PurchaseHandler.mock()
+        return ProcessInfo.isRunningForSnapshots ? purchaseHandler : purchaseHandler.with(delay: 0.5)
+    }
 
 }
 
@@ -59,9 +66,11 @@ struct PreviewableTemplate<T: TemplateViewType>: View {
         introEligibilityChecker: PreviewHelpers.introEligibilityChecker
     )
 
+    @StateObject
+    private var purchaseHandler = PreviewHelpers.makePurchaseHandler()
+
     init(
         offering: Offering,
-        activelySubscribedProductIdentifiers: Set<String> = [],
         mode: PaywallViewMode = .default,
         presentInSheet: Bool = false,
         creator: @escaping Creator
@@ -71,7 +80,6 @@ struct PreviewableTemplate<T: TemplateViewType>: View {
 
         self.configuration = paywall.configuration(
             for: offering,
-            activelySubscribedProductIdentifiers: activelySubscribedProductIdentifiers,
             template: template,
             mode: mode,
             fonts: DefaultPaywallFontProvider(),
@@ -101,9 +109,9 @@ struct PreviewableTemplate<T: TemplateViewType>: View {
         case let .success((template, configuration)):
             self.creator(configuration)
                 .environmentObject(self.introEligibilityViewModel)
-                .environmentObject(PreviewHelpers.purchaseHandler)
+                .environmentObject(self.purchaseHandler)
                 .adaptTemplateView(with: configuration)
-                .disabled(PreviewHelpers.purchaseHandler.actionInProgress)
+                .disabled(self.purchaseHandler.actionInProgress)
                 .task {
                     await self.introEligibilityViewModel.computeEligibility(
                         for: configuration.packages

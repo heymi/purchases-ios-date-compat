@@ -12,7 +12,7 @@
 
 import XCTest
 
-@_spi(Internal) @_spi(Experimental) @testable import RevenueCat
+@_spi(Internal) @testable import RevenueCat
 
 final class RewardVerificationResultTests: TestCase {
 
@@ -34,5 +34,24 @@ final class RewardVerificationResultTests: TestCase {
     func testUnsupportedRewardResult() {
         let result = RewardVerificationResult.verified(.unsupportedReward)
         XCTAssertEqual(result.verifiedReward, .unsupportedReward)
+    }
+
+    func testSingleRewardHasEmptyMoreRewards() {
+        let result = RewardVerificationResult.verified(.noReward)
+        XCTAssertTrue(result.moreRewards.isEmpty)
+    }
+
+    func testFailedHasEmptyMoreRewards() {
+        XCTAssertTrue(RewardVerificationResult.failed.moreRewards.isEmpty)
+    }
+
+    func testMultiGrantExposesPrimaryAndMoreRewards() throws {
+        let primary = AdReward.virtualCurrency(code: "coins", amount: 10)
+        let entitlement = AdReward.entitlement(identifier: "pro", expiresAt: Date())
+        let result = RewardVerificationResult.verified(primary, moreRewards: [entitlement])
+
+        XCTAssertEqual(result.verifiedReward, primary)
+        XCTAssertEqual(result.moreRewards, [entitlement])
+        XCTAssertFalse(result.moreRewards.contains(primary))
     }
 }

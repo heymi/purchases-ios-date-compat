@@ -13,6 +13,14 @@
 
 import Foundation
 
+#if canImport(UIKit)
+import UIKit
+#endif
+
+#if canImport(AppKit)
+import AppKit
+#endif
+
 /**
  * ``PurchaseParams`` can be used to add configuration options when making a purchase.
  * This class follows the builder pattern.
@@ -34,6 +42,7 @@ import Foundation
     let promotionalOffer: PromotionalOffer?
     let quantity: Int?
     let introductoryOfferEligibilityJWS: String?
+    let suppressStoreMultiSeatInvitationSheet: Bool?
 
     #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
 
@@ -47,6 +56,11 @@ import Foundation
     let promotionalOfferOptions: StoreKit2PromotionalOfferPurchaseOptions?
 
     #endif
+
+    let seats: Int?
+
+    /// The platform UI context where purchase-related UI should be presented.
+    let presentationContext: PresentationContext?
 
     private init(with builder: Builder) {
         self.promotionalOffer = builder.promotionalOffer
@@ -65,6 +79,10 @@ import Foundation
         #if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
         self.promotionalOfferOptions = builder.promotionalOfferOptions
         #endif
+
+        self.seats = builder.seats
+        self.suppressStoreMultiSeatInvitationSheet = builder.suppressStoreMultiSeatInvitationSheet
+        self.presentationContext = builder.presentationContext
     }
 
     /// The Builder for ```PurchaseParams```.
@@ -87,6 +105,10 @@ import Foundation
         private(set) var promotionalOfferOptions: StoreKit2PromotionalOfferPurchaseOptions?
 
         #endif
+
+        private(set) var seats: Int?
+        private(set) var suppressStoreMultiSeatInvitationSheet: Bool?
+        private(set) var presentationContext: PresentationContext?
 
         /**
          * Create a new builder with a ``Package``.
@@ -118,6 +140,12 @@ import Foundation
             return self
         }
 
+        /// Sets the internal presentation context for purchase-related UI.
+        @_spi(Internal) public func with(presentationContext: PresentationContext) -> Self {
+            self.presentationContext = presentationContext
+            return self
+        }
+
         /**
          * Set `quantity`.
          * - Parameter quantity: The number of items to purchase. Must be between 1 and 10 (inclusive).
@@ -134,10 +162,54 @@ import Foundation
         #if ENABLE_TRANSACTION_METADATA
         /**
          * Set `metadata`.
-         * - Parameter metadata: Key-value pairs of metadata to attatch to the purchase.
+         * - Parameter metadata: Key-value pairs of metadata to attach to the purchase.
          */
         @objc public func with(metadata: [String: String]) -> Self {
             self.metadata = metadata
+            return self
+        }
+        #endif
+
+        #if canImport(UIKit) && !os(watchOS)
+        // Note: This API is intentionally not marked as @objc, because it takes in a platform-specific
+        // parameter. If we mark this as @objc, then the auto-generated RevenueCat-Swift.h file will contain
+        // references to platform-specific APIs and will not be able to build on all platforms.
+        //
+        // In this case, UIScene is unavailable on native macOS.
+        /**
+         * Set `confirmInScene`.
+         *
+         * - Parameter confirmInScene: The scene the system uses to show the purchase confirmation UI.
+         * - Note: Used to anchor StoreKit 2 purchase confirmation UI and the Test Store purchase dialog.
+         *   Ignored when using StoreKit 1.
+         *
+         * Availability: iOS 17.0+, macCatalyst 17.0+, tvOS 17.0+, visionOS 1.0+
+         */
+        @available(iOS 17.0, macCatalyst 17.0, tvOS 17.0, visionOS 1.0, *)
+        public func with(confirmInScene: UIScene) -> Self {
+            self.presentationContext = PresentationContext(scene: confirmInScene)
+            return self
+        }
+        #endif
+
+        #if canImport(AppKit) && !targetEnvironment(macCatalyst)
+        // Note: This API is intentionally not marked as @objc, because it takes in a platform-specific
+        // parameter. If we mark this as @objc, then the auto-generated RevenueCat-Swift.h file will contain
+        // references to platform-specific APIs and will not be able to build on all platforms.
+        //
+        // In this case, NSWindow is unavailable on iOS/visionOS/watchOS.
+        /**
+         * Set `confirmInWindow`.
+         *
+         * - Parameter confirmInWindow: The window to show the purchase confirmation UI in proximity to.
+         * - Note: Used to anchor StoreKit 2 purchase confirmation UI and the Test Store purchase dialog.
+         *   Ignored when using StoreKit 1.
+         *
+         * Availability: macOS 15.2+
+         */
+        @available(macOS 15.2, *)
+        public func with(confirmInWindow: NSWindow) -> Self {
+            self.presentationContext = PresentationContext(window: confirmInWindow)
             return self
         }
         #endif
@@ -172,6 +244,49 @@ import Foundation
         @available(iOS 15.0, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *)
         @objc public func with(introductoryOfferEligibilityJWS: String) -> Self {
             self.introductoryOfferEligibilityJWS = introductoryOfferEligibilityJWS
+            return self
+        }
+
+        /**
+         * Sets the number of seats to purchase for a multiseat subscription.
+         *
+         * - Parameter seats: The number of seats the purchase should grant.
+         *   If not specified, the purchase is made without a seat count.
+         *
+         * Not supported for Test Store products.
+         *
+         * Availability: iOS 16.0+, macOS 13.0+, tvOS 16.0+, watchOS 9.0+, visionOS 1.0+
+         *
+         * Requires that you build your app with Xcode 27.3+. If your app is built with an earlier version
+         * of Xcode, purchases that include seats fail with ``ErrorCode/unsupportedError``.
+         */
+        @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
+        @_spi(Experimental) @objc public func with(seats: Int) -> Self {
+            self.seats = seats
+            return self
+        }
+
+        /**
+         * Suppresses the store's multiseat invitation sheet that the system presents after
+         * a multiseat subscription purchase with Apple-hosted invitations.
+         *
+         * - Parameter suppressStoreMultiSeatInvitationSheet: Whether to suppress
+         *   the system invitation sheet. If not specified, the store's default behavior is used.
+         *
+         * Only applied to StoreKit 2 purchases. This option is ignored for StoreKit 1 purchases
+         * and Test Store products.
+         *
+         * Availability: iOS 16.0+, macOS 13.0+, tvOS 16.0+, watchOS 9.0+, visionOS 1.0+
+         *
+         * Suppressing the invitation sheet is supported on iOS 16+, but requires that you
+         * build your app with Xcode 27.3+. If your app is built with an earlier version
+         * of Xcode, this option is ignored.
+         */
+        @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
+        @_spi(Experimental) @objc public func with(
+            suppressStoreMultiSeatInvitationSheet: Bool
+        ) -> Self {
+            self.suppressStoreMultiSeatInvitationSheet = suppressStoreMultiSeatInvitationSheet
             return self
         }
 

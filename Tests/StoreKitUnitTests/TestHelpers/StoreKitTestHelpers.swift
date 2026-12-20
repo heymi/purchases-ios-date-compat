@@ -22,6 +22,23 @@ import StoreKitTest
 import XCTest
 
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
+extension SKTestSession.TimeRate {
+
+    /// Keeps automatic renewals outside the duration of tests that force renewals explicitly.
+    static var automaticRenewalSuppression: Self {
+        if #available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *) {
+            return .oneRenewalEveryFifteenMinutes
+        } else if #available(iOS 15.2, tvOS 15.2, macOS 12.1, watchOS 8.3, *) {
+            return .monthlyRenewalEveryHour
+        } else {
+            // rawValue 5 == `.thirtySecondsIsOneDay`, whose modern equivalent is a monthly renewal every 15 minutes.
+            return .init(rawValue: 5)!
+        }
+    }
+
+}
+
+@available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
 extension XCTestCase {
 
     private enum Error: Swift.Error {
@@ -37,11 +54,7 @@ extension XCTestCase {
     }
 
     func setLongestTestSessionTimeRate(_ testSession: SKTestSession) {
-        if #available(iOS 16.4, macOS 13.3, tvOS 16.4, watchOS 9.4, *) {
-            testSession.timeRate = .oneRenewalEveryFifteenMinutes
-        } else if #available(iOS 15.2, tvOS 15.2, macOS 12.1, watchOS 8.3, *) {
-            testSession.timeRate = SKTestSession.TimeRate.monthlyRenewalEveryHour
-        }
+        testSession.timeRate = .automaticRenewalSuppression
     }
 
     // Some tests were randomly failing on CI when using `.oneRenewalEveryTwoSeconds` due to a race condition where the
@@ -80,20 +93,48 @@ extension XCTestCase {
 
     func waitUntilUnfinishedTransactions(
         condition: @Sendable @escaping (Int) -> Bool,
+        description: String? = nil,
+        timeout: NimbleTimeInterval = .seconds(10),
+        file: FileString = #fileID,
+        line: UInt = #line
+    ) async throws {
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { condition($0.count) },
+            description: description,
+            timeout: timeout,
+            file: file,
+            line: line
+        )
+    }
+
+    func waitUntilUnfinishedTransactions(
+        matching condition: @Sendable @escaping ([StoreKit.VerificationResult<Transaction>]) async -> Bool,
+        description: String? = nil,
+        timeout: NimbleTimeInterval = .seconds(10),
         file: FileString = #fileID,
         line: UInt = #line
     ) async throws {
         try await asyncWait(
+            timeout: timeout,
             file: file,
             line: line,
-            description: { "Transaction expectation never met: \($0 ?? [])" },
+            description: { description ?? "Transaction expectation never met: \($0 ?? [])" },
             until: { await Transaction.unfinished.extractValues() },
-            condition: { condition($0.count) }
+            condition: condition
         )
     }
 
-    func waitUntilNoUnfinishedTransactions(file: FileString = #fileID, line: UInt = #line) async throws {
-        try await self.waitUntilUnfinishedTransactions { $0 == 0 }
+    func waitUntilNoUnfinishedTransactions(
+        timeout: NimbleTimeInterval = .seconds(10),
+        file: FileString = #fileID,
+        line: UInt = #line
+    ) async throws {
+        try await self.waitUntilUnfinishedTransactions(
+            condition: { $0 == 0 },
+            timeout: timeout,
+            file: file,
+            line: line
+        )
     }
 
     func deleteAllTransactions(session: SKTestSession) async {

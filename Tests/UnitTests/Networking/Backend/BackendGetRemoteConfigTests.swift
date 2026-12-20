@@ -31,7 +31,11 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         self.mockSuccessfulResponse()
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         expect(result).to(beSuccess())
@@ -43,31 +47,41 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         self.mockSuccessfulResponse()
 
         waitUntil { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false) { _ in completed() }
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false
+            ) { _ in completed() }
         }
 
-        expect(self.httpClient.calls.map { $0.request.path as? HTTPRequest.Path }) == [.remoteConfig]
-        expect(self.httpClient.calls.first?.request.path.relativePath) == "/v2/config"
+        expect(self.httpClient.calls.map { $0.request.path }) == [.remoteConfig(domain: "app")]
+        expect(self.httpClient.calls.first?.request.path.relativePath) == "/v1/config/app"
     }
 
-    func testGetRemoteConfigEncodesDefaultManifestRequestBody() throws {
+    func testGetRemoteConfigEncodesAppUserIDInRequestBody() throws {
         self.mockSuccessfulResponse()
 
         waitUntil { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false) { _ in completed() }
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false
+            ) { _ in completed() }
         }
 
         let body = try XCTUnwrap(self.httpClient.calls.first?.request.requestBody?.asJSONDictionary())
 
-        expect(body["domain"] as? String) == "app"
+        expect(body["app_user_id"] as? String) == Self.appUserID
+        expect(body["fetch_context"] as? String) == "app_start"
+        expect(body["domain"]).to(beNil())
         expect(body["manifest"]).to(beNil())
-        expect(body["prefetched_blobs"]).to(beNil())
+        expect(body["prefetched_blobs"] as? [String]).to(beEmpty())
     }
 
     func testGetRemoteConfigEncodesCustomManifestRequestBody() throws {
-        self.mockSuccessfulResponse()
+        self.mockSuccessfulResponse(domain: "project")
 
         let request = RemoteConfigRequest(
+            fetchContext: .identityChange,
+            appUserID: Self.appUserID,
             domain: "project",
             manifest: "v1.123.paywalls:etag-paywalls,product_entitlement_mapping:etag-pem",
             prefetchedBlobs: ["blob-b"]
@@ -82,7 +96,9 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
 
         let body = try XCTUnwrap(self.httpClient.calls.first?.request.requestBody?.asJSONDictionary())
 
-        expect(body["domain"] as? String) == "project"
+        expect(body["app_user_id"] as? String) == Self.appUserID
+        expect(body["fetch_context"] as? String) == "identity_change"
+        expect(body["domain"]).to(beNil())
         expect(body["manifest"] as? String) == "v1.123.paywalls:etag-paywalls,product_entitlement_mapping:etag-pem"
         expect(body["prefetched_blobs"] as? [String]) == ["blob-b"]
     }
@@ -91,29 +107,127 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         self.mockSuccessfulResponse()
 
         waitUntil { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false) { _ in completed() }
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false
+            ) { _ in completed() }
         }
 
         expect(self.httpClient.calls.first?.headers[HTTPClient.RequestHeader.accept.rawValue])
             == HTTPClient.rcContainerFormatAcceptHeaderValue
+        expect(self.httpClient.calls.first?.headers[HTTPClient.RequestHeader.acceptRCElementEncoding.rawValue])
+            == HTTPClient.rcContainerFormatElementEncodingHeaderValue
+        expect(self.httpClient.calls.first?.headers["Accept-Encoding"]).to(beNil())
+    }
+
+    func testGetRemoteConfigFallbackUsesGetMethodAndFallbackPath() {
+        self.mockSuccessfulFallbackResponse()
+
+        let result = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfigFallback(
+                domain: "app",
+                isAppBackgrounded: false,
+                completion: completed
+            )
+        }
+
+        expect(result).to(beSuccess())
+        expect(self.httpClient.calls).to(haveCount(1))
+        expect(self.httpClient.calls.first?.request.method.httpMethod) == "GET"
+        expect(self.httpClient.calls.first?.request.path) == .remoteConfigFallback(domain: "app")
+        expect(self.httpClient.calls.first?.request.path.url(preferIAMPath: false)?.absoluteString)
+            == "https://api-production.8-lives-cat.io/v1/config/app"
+        expect(self.httpClient.calls.first?.request.requestBody).to(beNil())
+    }
+
+    func testGetRemoteConfigFallbackDoesNotRequestRCContainerFormat() {
+        self.mockSuccessfulFallbackResponse()
+
+        waitUntil { completed in
+            self.remoteConfigAPI.getRemoteConfigFallback(
+                domain: "app",
+                isAppBackgrounded: false
+            ) { _ in completed() }
+        }
+
+        expect(self.httpClient.calls.first?.headers[HTTPClient.RequestHeader.accept.rawValue]).to(beNil())
+        expect(self.httpClient.calls.first?.headers[HTTPClient.RequestHeader.acceptRCElementEncoding.rawValue])
+            .to(beNil())
+        expect(self.httpClient.calls.first?.headers["Accept-Encoding"]).to(beNil())
     }
 
     func testGetRemoteConfigDoesNotSendETagHeaders() {
         self.mockSuccessfulResponse()
 
         waitUntil { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false) { _ in completed() }
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false
+            ) { _ in completed() }
         }
 
         expect(self.httpClient.calls.first?.headers[ETagManager.eTagRequestHeader.rawValue]).to(beNil())
-        expect(self.httpClient.calls.first?.headers[ETagManager.eTagValidationTimeRequestHeader.rawValue]).to(beNil())
+        expect(self.httpClient.calls.first?.headers[ETagManager.lastRefreshTimeRequestHeader.rawValue]).to(beNil())
+    }
+
+    func testGetRemoteConfigSendsLastRefreshTimeWithoutETag() {
+        self.mockSuccessfulResponse()
+        let lastRefreshTime = Date(timeIntervalSince1970: 1_785_309_842)
+        let request = RemoteConfigRequest(
+            fetchContext: .appStart,
+            appUserID: Self.appUserID,
+            lastRefreshTime: lastRefreshTime
+        )
+
+        waitUntil { completed in
+            self.remoteConfigAPI.getRemoteConfig(
+                request: request,
+                isAppBackgrounded: false
+            ) { _ in completed() }
+        }
+
+        expect(self.httpClient.calls.first?.headers[ETagManager.eTagRequestHeader.rawValue]).to(beNil())
+        expect(self.httpClient.calls.first?.headers[HTTPClient.RequestHeader.lastRefreshTime.rawValue])
+            == lastRefreshTime.millisecondsSince1970.description
+    }
+
+    func testGetRemoteConfigFallbackDoesNotSendSignatureRequestHeaders() {
+        self.mockSuccessfulFallbackResponse()
+
+        waitUntil { completed in
+            self.remoteConfigAPI.getRemoteConfigFallback(
+                domain: "app",
+                isAppBackgrounded: false
+            ) { _ in completed() }
+        }
+
+        let headers = self.httpClient.calls.first?.headers
+        expect(headers?[HTTPClient.RequestHeader.nonce.rawValue]).to(beNil())
+        expect(headers?[HTTPClient.RequestHeader.headerParametersForSignature.rawValue]).to(beNil())
+        expect(headers?[HTTPClient.RequestHeader.postParameters.rawValue]).to(beNil())
+    }
+
+    func testGetRemoteConfigFallbackDoesNotSendLastRefreshTimeHeader() {
+        self.mockSuccessfulFallbackResponse()
+
+        waitUntil { completed in
+            self.remoteConfigAPI.getRemoteConfigFallback(
+                domain: "app",
+                isAppBackgrounded: false
+            ) { _ in completed() }
+        }
+
+        expect(self.httpClient.calls.first?.headers[HTTPClient.RequestHeader.lastRefreshTime.rawValue]).to(beNil())
     }
 
     func testGetRemoteConfigDoesNotSendSignatureVerificationHeaders() {
         self.mockSuccessfulResponse()
 
         waitUntil { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false) { _ in completed() }
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false
+            ) { _ in completed() }
         }
 
         let headers = self.httpClient.calls.first?.headers
@@ -128,7 +242,11 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         self.mockSuccessfulResponse()
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: true, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: true,
+                completion: completed
+            )
         }
 
         expect(result).to(beSuccess())
@@ -139,7 +257,11 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         self.mockSuccessfulResponse()
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         expect(result).to(beSuccess())
@@ -153,6 +275,8 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
 
         let responses: Atomic<Int> = .init(0)
         let request = RemoteConfigRequest(
+            fetchContext: .appStart,
+            appUserID: Self.appUserID,
             manifest: "v1.10.paywalls:etag-a",
             prefetchedBlobs: ["blob-b", "blob-a"]
         )
@@ -170,12 +294,12 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         let responses: Atomic<Int> = .init(0)
 
         self.remoteConfigAPI.getRemoteConfig(
-            request: .init(manifest: "v1.10.paywalls:etag-a"),
+            request: .init(fetchContext: .appStart, appUserID: Self.appUserID, manifest: "v1.10.paywalls:etag-a"),
             isAppBackgrounded: false
         ) { _ in responses.value += 1 }
 
         self.remoteConfigAPI.getRemoteConfig(
-            request: .init(manifest: "v1.10.paywalls:etag-b"),
+            request: .init(fetchContext: .appStart, appUserID: Self.appUserID, manifest: "v1.10.paywalls:etag-b"),
             isAppBackgrounded: false
         ) { _ in responses.value += 1 }
 
@@ -185,16 +309,48 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
 
     func testGetRemoteConfigDoesNotCoalesceSimultaneousRequestsWithDifferentDomains() {
         self.mockSuccessfulResponse(delay: .milliseconds(10))
+        self.mockSuccessfulResponse(domain: "app_workflows", delay: .milliseconds(10))
 
         let responses: Atomic<Int> = .init(0)
 
         self.remoteConfigAPI.getRemoteConfig(
-            request: .init(domain: "app", manifest: "v1.10.paywalls:etag-a"),
+            request: .init(
+                fetchContext: .appStart,
+                appUserID: Self.appUserID,
+                domain: "app",
+                manifest: "v1.10.paywalls:etag-a"
+            ),
             isAppBackgrounded: false
         ) { _ in responses.value += 1 }
 
         self.remoteConfigAPI.getRemoteConfig(
-            request: .init(domain: "app_workflows", manifest: "v1.10.paywalls:etag-a"),
+            request: .init(
+                fetchContext: .appStart,
+                appUserID: Self.appUserID,
+                domain: "app_workflows",
+                manifest: "v1.10.paywalls:etag-a"
+            ),
+            isAppBackgrounded: false
+        ) { _ in responses.value += 1 }
+
+        expect(responses.value).toEventually(equal(2))
+        expect(self.httpClient.calls).to(haveCount(2))
+        expect(self.httpClient.calls.map { $0.request.path.relativePath })
+            .to(contain("/v1/config/app", "/v1/config/app_workflows"))
+    }
+
+    func testGetRemoteConfigDoesNotCoalesceSimultaneousRequestsWithDifferentAppUserIDs() {
+        self.mockSuccessfulResponse(delay: .milliseconds(10))
+
+        let responses: Atomic<Int> = .init(0)
+
+        self.remoteConfigAPI.getRemoteConfig(
+            request: .init(fetchContext: .appStart, appUserID: "app-user-a", manifest: "v1.10.paywalls:etag-a"),
+            isAppBackgrounded: false
+        ) { _ in responses.value += 1 }
+
+        self.remoteConfigAPI.getRemoteConfig(
+            request: .init(fetchContext: .appStart, appUserID: "app-user-b", manifest: "v1.10.paywalls:etag-a"),
             isAppBackgrounded: false
         ) { _ in responses.value += 1 }
 
@@ -208,12 +364,22 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         let responses: Atomic<Int> = .init(0)
 
         self.remoteConfigAPI.getRemoteConfig(
-            request: .init(manifest: "v1.10.paywalls:etag-a", prefetchedBlobs: ["blob-a"]),
+            request: .init(
+                fetchContext: .appStart,
+                appUserID: Self.appUserID,
+                manifest: "v1.10.paywalls:etag-a",
+                prefetchedBlobs: ["blob-a"]
+            ),
             isAppBackgrounded: false
         ) { _ in responses.value += 1 }
 
         self.remoteConfigAPI.getRemoteConfig(
-            request: .init(manifest: "v1.10.paywalls:etag-a", prefetchedBlobs: ["blob-b"]),
+            request: .init(
+                fetchContext: .appStart,
+                appUserID: Self.appUserID,
+                manifest: "v1.10.paywalls:etag-a",
+                prefetchedBlobs: ["blob-b"]
+            ),
             isAppBackgrounded: false
         ) { _ in responses.value += 1 }
 
@@ -221,11 +387,30 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         expect(self.httpClient.calls).to(haveCount(2))
     }
 
+    func testGetRemoteConfigCoalescesSimultaneousRequestsWithDifferentFetchContexts() {
+        self.mockSuccessfulResponse(delay: .milliseconds(10))
+
+        let responses: Atomic<Int> = .init(0)
+
+        self.remoteConfigAPI.getRemoteConfig(
+            request: .init(fetchContext: .appStart, appUserID: Self.appUserID, manifest: "v1.10.paywalls:etag-a"),
+            isAppBackgrounded: false
+        ) { _ in responses.value += 1 }
+
+        self.remoteConfigAPI.getRemoteConfig(
+            request: .init(fetchContext: .read, appUserID: Self.appUserID, manifest: "v1.10.paywalls:etag-a"),
+            isAppBackgrounded: false
+        ) { _ in responses.value += 1 }
+
+        expect(responses.value).toEventually(equal(2))
+        expect(self.httpClient.calls).to(haveCount(1))
+    }
+
     func testCoalescedRequestsLogDebugMessage() {
         self.mockSuccessfulResponse(delay: .milliseconds(10))
 
-        self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false) { _ in }
-        self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false) { _ in }
+        self.remoteConfigAPI.getRemoteConfig(request: Self.defaultRequest, isAppBackgrounded: false) { _ in }
+        self.remoteConfigAPI.getRemoteConfig(request: Self.defaultRequest, isAppBackgrounded: false) { _ in }
 
         expect(self.httpClient.calls).toEventually(haveCount(1))
         expect(self.httpClient.calls).toNever(haveCount(2))
@@ -241,42 +426,152 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
     func testGetRemoteConfigParsesRCContainerResponse() throws {
         self.mockSuccessfulResponse()
 
-        let result: Result<RCContainer?, BackendError>? = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+        let result: Result<RemoteConfigFetchResult, BackendError>? = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
-        let container = try XCTUnwrap(try XCTUnwrap(result?.value))
-        expect(RCContainerTestData.data(from: container.config)) == Self.config
-        expect(container.contentElements).to(haveCount(1))
+        let fetchResult = try XCTUnwrap(result?.value)
+        let container = try XCTUnwrap(fetchResult.container)
+
+        let contentElementsByChecksum = container.inlineContentElements
+
+        expect(RCContainerTestData.data(from: container.configElement)) == Self.config
+        expect(contentElementsByChecksum).to(haveCount(1))
         expect(RCContainerTestData.data(
-            from: try XCTUnwrap(container.contentElements[RCContainerTestData.blobRef(for: Self.content)])
+            from: try XCTUnwrap(contentElementsByChecksum[RCContainerTestData.blobRef(for: Self.content)])
         )) == Self.content
+        expect(fetchResult.verificationResult) == .notRequested
+    }
+
+    func testGetRemoteConfigReturnsVerificationResultFromHTTPClient() throws {
+        self.mockSuccessfulResponse(verificationResult: .verified)
+
+        let result: Result<RemoteConfigFetchResult, BackendError>? = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
+        }
+
+        let fetchResult = try XCTUnwrap(result?.value)
+
+        expect(fetchResult.container).toNot(beNil())
+        expect(fetchResult.verificationResult) == .verified
+    }
+
+    func testGetRemoteConfigKeepsContentElementsWithChecksumMismatch() throws {
+        let data = RCContainerTestData.container(
+            config: Self.config,
+            contentElements: [Self.content],
+            checksumOverride: { index, payload in
+                return index == 1
+                    ? Array(repeating: 0, count: RCContainerTestData.checksumSize)
+                    : RCContainerTestData.checksum(for: payload)
+            }
+        )
+        self.httpClient.mock(
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
+            response: .init(statusCode: .success, body: data)
+        )
+
+        let result: Result<RemoteConfigFetchResult, BackendError>? = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
+        }
+
+        let fetchResult = try XCTUnwrap(result?.value)
+        let container = try XCTUnwrap(fetchResult.container)
+
+        let contentElementsByChecksum = container.inlineContentElements
+
+        expect(RCContainerTestData.data(from: container.configElement)) == Self.config
+        expect(contentElementsByChecksum).to(haveCount(1))
+    }
+
+    func testGetRemoteConfigParsesResponseWhenConfigChecksumMismatches() throws {
+        let data = RCContainerTestData.container(
+            config: Self.config,
+            checksumOverride: { _, _ in Array(repeating: 0, count: RCContainerTestData.checksumSize) }
+        )
+        self.httpClient.mock(
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
+            response: .init(statusCode: .success, body: data)
+        )
+
+        let result: Result<RemoteConfigFetchResult, BackendError>? = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
+        }
+
+        let fetchResult = try XCTUnwrap(result?.value)
+        let container = try XCTUnwrap(fetchResult.container)
+
+        expect(RCContainerTestData.data(from: container.configElement)) == Self.config
+    }
+
+    func testGetRemoteConfigReturnsFailedVerificationResultFromHTTPClient() throws {
+        self.mockSuccessfulResponse(verificationResult: .failed(.unknown))
+
+        let result: Result<RemoteConfigFetchResult, BackendError>? = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
+        }
+
+        let fetchResult = try XCTUnwrap(result?.value)
+
+        expect(fetchResult.container).toNot(beNil())
+        expect(fetchResult.verificationResult) == .failed(.unknown)
     }
 
     func testGetRemoteConfigNoContentResponseSucceedsWithNoContainer() throws {
         self.httpClient.mock(
-            requestPath: .remoteConfig,
-            response: .init(statusCode: .noContent, body: Data())
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
+            response: .init(statusCode: .noContent, body: Data(), verificationResult: .verified)
         )
 
-        let result: Result<RCContainer?, BackendError>? = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+        let result: Result<RemoteConfigFetchResult, BackendError>? = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         expect(result).to(beSuccess())
-        expect(try XCTUnwrap(result?.value)).to(beNil())
+        let fetchResult = try XCTUnwrap(result?.value)
+
+        expect(fetchResult.container).to(beNil())
+        expect(fetchResult.verificationResult) == .verified
     }
 
     // MARK: - Error handling
 
     func testGetRemoteConfigFailSendsError() {
         self.httpClient.mock(
-            requestPath: .remoteConfig,
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
             response: .init(error: .unexpectedResponse(nil))
         )
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         expect(result).to(beFailure())
@@ -286,12 +581,16 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         let mockedError: NetworkError = .unexpectedResponse(nil)
 
         self.httpClient.mock(
-            requestPath: .remoteConfig,
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
             response: .init(error: mockedError)
         )
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         expect(result).to(beFailure())
@@ -303,12 +602,16 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         let mockedError: NetworkError = .errorResponse(errorResponse, .internalServerError)
 
         self.httpClient.mock(
-            requestPath: .remoteConfig,
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
             response: .init(error: mockedError)
         )
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         expect(result).to(beFailure())
@@ -317,12 +620,16 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
 
     func testGetRemoteConfigInvalidRCContainerSendsDecodingError() {
         self.httpClient.mock(
-            requestPath: .remoteConfig,
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
             response: .init(statusCode: .success, body: "not an rc container".asData)
         )
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         guard case let .networkError(.decoding(error, _)) = result?.error else {
@@ -335,12 +642,16 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
 
     func testGetRemoteConfigSuccessfulEmptyResponseSendsDecodingError() {
         self.httpClient.mock(
-            requestPath: .remoteConfig,
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
             response: .init(statusCode: .success, body: Data())
         )
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         guard case let .networkError(.decoding(error, _)) = result?.error else {
@@ -353,12 +664,16 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
 
     func testGetRemoteConfigSuccessfulJSONResponseSendsDecodingError() {
         self.httpClient.mock(
-            requestPath: .remoteConfig,
+            requestPath: HTTPRequest.Path.remoteConfig(domain: "app"),
             response: .init(statusCode: .success, body: #"{"api_sources":[]}"#.asData)
         )
 
         let result = waitUntilValue { completed in
-            self.remoteConfigAPI.getRemoteConfig(isAppBackgrounded: false, completion: completed)
+            self.remoteConfigAPI.getRemoteConfig(
+                request: Self.defaultRequest,
+                isAppBackgrounded: false,
+                completion: completed
+            )
         }
 
         guard case let .networkError(.decoding(error, _)) = result?.error else {
@@ -369,24 +684,109 @@ final class BackendGetRemoteConfigTests: BaseBackendTests {
         expect(error.domain) == String(reflecting: RCContainer.Parser.FormatError.self)
     }
 
+    func testGetRemoteConfigFallbackParsesJSONResponse() throws {
+        self.mockSuccessfulFallbackResponse(verificationResult: .verified)
+
+        let result: Result<RemoteConfigFallbackFetchResult, BackendError>? = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfigFallback(
+                domain: "app",
+                isAppBackgrounded: false,
+                completion: completed
+            )
+        }
+
+        let fetchResult = try XCTUnwrap(result?.value)
+        let configuration = fetchResult.configuration
+
+        expect(configuration.domain) == "app"
+        expect(configuration.manifest) == "v1.test"
+        expect(configuration.activeTopics) == ["sources"]
+        expect(fetchResult.verificationResult) == .verified
+    }
+
+    func testGetRemoteConfigFallbackInvalidJSONSendsDecodingError() {
+        self.httpClient.mock(
+            requestPath: .remoteConfigFallback(domain: "app"),
+            response: .init(statusCode: .success, body: "not json".asData)
+        )
+
+        let result = waitUntilValue { completed in
+            self.remoteConfigAPI.getRemoteConfigFallback(
+                domain: "app",
+                isAppBackgrounded: false,
+                completion: completed
+            )
+        }
+
+        guard case .networkError(.decoding) = result?.error else {
+            fail("Expected decoding error, got \(String(describing: result?.error))")
+            return
+        }
+    }
+
 }
 
 private extension BackendGetRemoteConfigTests {
 
     static let config = #"{"manifest":{}}"#.asData
     static let content = #"{"products":[]}"#.asData
+    static let remoteConfigFallback = """
+    {
+      "domain": "app",
+      "manifest": "v1.test",
+      "active_topics": ["sources"],
+      "topics": {
+        "sources": {
+          "api": {
+            "sources": [
+              {
+                "id": "primary",
+                "url": "https://api.revenuecat.com/",
+                "priority": 0,
+                "weight": 100
+              }
+            ]
+          }
+        }
+      }
+    }
+    """.asData
+    static let appUserID = "app-user-id"
+
+    static var defaultRequest: RemoteConfigRequest {
+        return .init(fetchContext: .appStart, appUserID: Self.appUserID)
+    }
 
     static var containerData: Data {
         return RCContainerTestData.container(config: Self.config, contentElements: [Self.content])
     }
 
-    func mockSuccessfulResponse(delay: DispatchTimeInterval = .never) {
+    func mockSuccessfulResponse(
+        domain: String = "app",
+        verificationResult: SignatureVerificationResult = .notRequested,
+        delay: DispatchTimeInterval = .never
+    ) {
         self.httpClient.mock(
-            requestPath: .remoteConfig,
+            requestPath: HTTPRequest.Path.remoteConfig(domain: domain),
             response: .init(
                 statusCode: .success,
                 body: Self.containerData,
+                verificationResult: verificationResult,
                 delay: delay
+            )
+        )
+    }
+
+    func mockSuccessfulFallbackResponse(
+        domain: String = "app",
+        verificationResult: SignatureVerificationResult = .notRequested
+    ) {
+        self.httpClient.mock(
+            requestPath: .remoteConfigFallback(domain: domain),
+            response: .init(
+                statusCode: .success,
+                body: Self.remoteConfigFallback,
+                verificationResult: verificationResult
             )
         )
     }
